@@ -12,6 +12,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Baixar projeto
         uses: actions/checkout@v4
@@ -22,16 +26,27 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Preparar Android
-        uses: android-actions/setup-android@v3
+      - name: Preparar Android SDK
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -n 1)
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Preparar dependências
+      - name: Preparar bibliotecas Sherpa
+        run: |
+          mkdir -p /tmp/sherpa app/src/main/jniLibs/arm64-v8a
+          curl -fL -o /tmp/sherpa.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/sherpa-onnx-v1.12.23-android.tar.bz2
+          tar -xjf /tmp/sherpa.tar.bz2 -C /tmp/sherpa
+          find /tmp/sherpa -type f -name '*.so' -exec cp {} app/src/main/jniLibs/arm64-v8a/ \;
+          ls -lh app/src/main/jniLibs/arm64-v8a/
+
+      - name: Preparar modelos
         run: |
           chmod +x gradlew
           bash scripts/bootstrap_sherpa_deps.sh
 
       - name: Compilar APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew --no-daemon assembleDebug
 
       - name: Salvar APK
         uses: actions/upload-artifact@v4
