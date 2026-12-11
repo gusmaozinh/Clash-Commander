@@ -28,8 +28,8 @@ class EnemyElixirTrackerTest {
             now = 6_600L
         )
 
-        // One elixir regenerated, then the four-elixir card is deducted.
-        assertEquals(2.0, estimate.amount, 0.001)
+        // Two elixir regenerated, then the four-elixir card is deducted.
+        assertEquals(3.0, estimate.amount, 0.001)
         assertEquals(1, estimate.observedPlays)
     }
 
