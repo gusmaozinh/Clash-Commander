@@ -145,11 +145,11 @@ class ScreenCaptureService : Service() {
                             }
                             matchClockOcr.recognize(bitmap) { clock, recognizedText ->
                                 try {
+                                    val at = System.currentTimeMillis()
+                                    val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putString(KEY_MATCH_OCR_TEXT, recognizedText)
                                     if (clock != null) {
-                                        val at = System.currentTimeMillis()
-                                        val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                            .putString(KEY_MATCH_OCR_TEXT, recognizedText)
-                                            .putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
+                                        edit.putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
                                             .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
                                             .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
                                             .putLong(KEY_MATCH_CLOCK_AT, at)
@@ -161,8 +161,8 @@ class ScreenCaptureService : Service() {
                                                 .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
                                                 .putLong(KEY_ENEMY_ELIXIR_AT, at)
                                         }
-                                        edit.apply()
                                     }
+                                    edit.apply()
                                 } finally {
                                     bitmap.recycle()
                                 }
@@ -328,7 +328,7 @@ class ScreenCaptureService : Service() {
         if (sourceWidth <= 0 || sourceHeight <= 0 || pixelStride < 4) return null
 
         // Downsample before allocating pixels to keep memory use low on phones.
-        val scale = minOf(1f, 480f / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1f, 960f / maxOf(sourceWidth, sourceHeight))
         val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
         val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val pixels = IntArray(width * height)
