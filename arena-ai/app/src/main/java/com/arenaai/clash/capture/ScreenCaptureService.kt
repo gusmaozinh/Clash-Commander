@@ -144,6 +144,9 @@ class ScreenCaptureService : Service() {
             null,
             handler
         )
+        // Restore only the lightweight floating window first. Keep OCR, ML and
+        // tactical processing disabled until this overlay is confirmed stable.
+        showElixirOverlay()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_CAPTURE_ACTIVE, true)
             .putLong(KEY_FRAME_COUNT, 0L)
