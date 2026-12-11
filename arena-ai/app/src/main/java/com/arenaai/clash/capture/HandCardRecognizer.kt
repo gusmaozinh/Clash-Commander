@@ -18,6 +18,7 @@ class HandCardRecognizer {
 
     @Volatile private var module: Module? = null
     private var classNames: Map<Int, String> = emptyMap()
+    val isReady: Boolean get() = module != null && classNames.isNotEmpty()
 
     @Synchronized
     fun initialize(context: Context): Boolean {
