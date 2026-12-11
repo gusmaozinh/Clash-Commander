@@ -73,8 +73,8 @@ class EnemyElixirTracker(
         }
         val elapsedMs = (now - lastUpdateAt).coerceAtLeast(0L)
         val period = when {
-            matchElapsedSeconds >= 120 -> tripleElixirMs
-            matchElapsedSeconds >= 60 -> doubleElixirMs
+            matchElapsedSeconds >= 240 -> tripleElixirMs
+            matchElapsedSeconds >= 120 -> doubleElixirMs
             else -> singleElixirMs
         }
         amount = (amount + elapsedMs.toDouble() / period.toDouble()).coerceAtMost(10.0)
