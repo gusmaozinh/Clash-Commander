@@ -71,8 +71,11 @@ object CommandRouter {
 
     /** Commands that toggle autopilot ON */
     private val AUTOPILOT_ON_COMMANDS = setOf(
-        "autopilot", "play for me", "auto play", "auto", "autoplay",
-        "take over", "ai play", "ai mode"
+        "autopilot", "auto pilot", "autoplay", "auto",
+        "play for me", "auto play", "take over", "ai play", "ai mode",
+        // Portuguese voice commands (cleanTranscript removes accented characters).
+        "jogar sozinho", "jogue por mim", "joga sozinho",
+        "piloto automatico", "piloto automtico"
     )
 
     /** Commands that toggle autopilot OFF (exact match) */
