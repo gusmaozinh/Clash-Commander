@@ -19,6 +19,9 @@
     <!-- Package visibility: allow querying Clash Royale (required Android 11+) -->
     <queries>
         <package android:name="com.supercell.clashroyale" />
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <application

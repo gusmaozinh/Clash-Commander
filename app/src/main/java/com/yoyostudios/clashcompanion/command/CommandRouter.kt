@@ -256,7 +256,7 @@ object CommandRouter {
             return
         }
         commandQueue.add(QueuedCommand(cmd.card, zone))
-        val msg = "THEN: ${cmd.card} -> $zone (queued)"
+        val msg = "THEN: ${cmd.card} -> $zone (na fila)"
         overlay?.updateStatus(msg)
         Log.i(TAG, "CMD: $msg (${commandQueue.size} in queue)")
     }
@@ -342,7 +342,7 @@ object CommandRouter {
                 val reasoning = json.get("reasoning")?.asString ?: ""
 
                 if (action == "wait") {
-                    val msg = "SMART: Wait | $reasoning | ${elapsed}ms"
+                    val msg = "SMART: Aguarde | $reasoning | ${elapsed}ms"
                     overlay?.updateStatus(msg)
                     Log.i(TAG, "CMD: $msg")
                     isBusy = false
@@ -382,7 +382,7 @@ object CommandRouter {
                 if (!HandDetector.cardToSlot.containsKey(resolvedCard)) {
                     // Auto-queue if not in hand
                     commandQueue.add(QueuedCommand(resolvedCard, resolvedZone))
-                    val msg = "SMART: $resolvedCard not in hand, queued | $reasoning | ${elapsed}ms"
+                    val msg = "SMART: $resolvedCard não está na mão, entrou na fila | $reasoning | ${elapsed}ms"
                     overlay?.updateStatus(msg)
                     Log.i(TAG, "CMD: $msg")
                     isBusy = false
@@ -408,7 +408,7 @@ object CommandRouter {
                 )
             } catch (e: Exception) {
                 val elapsed = System.currentTimeMillis() - startMs
-                val msg = "SMART: Error (${elapsed}ms) ${e.message?.take(40)}"
+                val msg = "SMART: Erro (${elapsed}ms) ${e.message?.take(40)}"
                 overlay?.updateStatus(msg)
                 Log.e(TAG, "CMD: $msg", e)
                 isBusy = false
@@ -729,7 +729,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         }
 
         if (match == null) {
-            val msg = "TARGET: ${cmd.targetCard} not detected on arena"
+            val msg = "TARGET: alvo ${cmd.targetCard} não detectado na arena"
             overlay?.updateStatus(msg)
             Log.i(TAG, "CMD: $msg (${detections.size} detections available)")
             return
@@ -759,7 +759,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         val targetX = match.centerX.toFloat()
         val targetY = match.centerY.toFloat()
 
-        val msg = "TARGET: ${cmd.card} -> ${cmd.targetCard} at (${match.centerX},${match.centerY})"
+        val msg = "TARGET: ${cmd.card} -> ${cmd.targetCard} em (${match.centerX},${match.centerY})"
         overlay?.updateStatus(msg)
         Log.i(TAG, "CMD: $msg conf=${String.format("%.0f", match.confidence * 100)}%")
 
@@ -781,7 +781,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
      */
     private fun executeConditionalPath(cmd: CommandParser.ParsedCommand) {
         if (cmd.triggerCard == null || cmd.card.isEmpty()) {
-            overlay?.updateStatus("REGRA: Não foi possível entender a regra")
+            overlay?.updateStatus("RULE: Não foi possível entender a regra")
             Log.w(TAG, "CMD: Conditional parse incomplete: trigger=${cmd.triggerCard} card=${cmd.card}")
             return
         }
@@ -795,7 +795,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         )
         activeRules.add(rule)
 
-        val msg = "RULE SET: if ${cmd.triggerCard} -> ${cmd.card} $zone"
+        val msg = "RULE SET: se ${cmd.triggerCard} -> ${cmd.card} $zone"
         overlay?.updateStatus(msg)
         Log.i(TAG, "CMD: $msg (${activeRules.size} active rules)")
     }
@@ -833,7 +833,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
                     if (HandDetector.cardToSlot.containsKey(rule.responseCard)) {
                         triggeredRules.add(rule)
                     } else {
-                        overlay?.updateStatus("REGRA: ${rule.triggerCard} detectada, mas ${rule.responseCard} não está na mão")
+                        overlay?.updateStatus("RULE: ${rule.triggerCard} detectada, mas ${rule.responseCard} não está na mão")
                     }
                 }
             } else {
@@ -845,7 +845,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         val rule = triggeredRules.firstOrNull() ?: return
         activeRules.remove(rule) // Fire-once
 
-        val msg = "RULE FIRED: ${rule.triggerCard} detected -> ${rule.responseCard} ${rule.responseZone}!"
+        val msg = "RULE FIRED: ${rule.triggerCard} detectada -> ${rule.responseCard} ${rule.responseZone}!"
         overlay?.updateStatus(msg)
         Log.i(TAG, "CMD: $msg")
 
@@ -910,7 +910,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         if (!isBusy && HandDetector.cardToSlot.containsKey(cmd.card)) {
             checkQueue()
         } else {
-            overlay?.updateStatus("NA FILA: ${cmd.card} -> ${cmd.zone} (aguardando...)")
+            overlay?.updateStatus("QUEUE: ${cmd.card} -> ${cmd.zone} (aguardando...)")
         }
     }
 
@@ -1006,7 +1006,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         val threshold = CommandParser.getConfidenceThreshold(card)
         if (cmd.confidence < threshold) {
             val pct = (cmd.confidence * 100).toInt()
-            val msg = "Low confidence: $card? ($pct% < ${(threshold * 100).toInt()}%)"
+            val msg = "Confiança baixa: $card? ($pct% < ${(threshold * 100).toInt()}%)"
             overlay?.updateStatus(msg)
             Log.w(TAG, "CMD: $msg")
             isBusy = false
@@ -1020,7 +1020,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
                 .filterKeys { it < 4 }
                 .entries.sortedBy { it.key }
                 .joinToString { it.value }
-            val msg = "Not in hand: $card (hand: $handCards)"
+            val msg = "Carta fora da mão: $card (mão: $handCards)"
             overlay?.updateStatus(msg)
             Log.w(TAG, "CMD: $msg")
             isBusy = false
@@ -1028,7 +1028,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         }
 
         if (slotIndex < 0 || slotIndex >= Coordinates.CARD_SLOTS.size) {
-            val msg = "ERROR: Invalid slot index $slotIndex for $card"
+            val msg = "ERROR: Espaço inválido $slotIndex para $card"
             overlay?.updateStatus(msg)
             Log.e(TAG, "CMD: $msg")
             isBusy = false
@@ -1045,7 +1045,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
             zoneY = rawTargetY
         } else {
             if (zone == null) {
-                val msg = "ERROR: No zone for $card"
+                val msg = "ERROR: Nenhuma posição definida para $card"
                 overlay?.updateStatus(msg)
                 Log.e(TAG, "CMD: $msg")
                 isBusy = false
@@ -1053,7 +1053,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
             }
             val zoneCoords = Coordinates.ZONE_MAP[zone]
             if (zoneCoords == null) {
-                val msg = "ERROR: Unknown zone '$zone'"
+                val msg = "ERROR: Posição desconhecida '$zone'"
                 overlay?.updateStatus(msg)
                 Log.e(TAG, "CMD: $msg")
                 isBusy = false
@@ -1066,7 +1066,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         // Execute!
         val svc = ClashCompanionAccessibilityService.instance
         if (svc == null) {
-            val msg = "ERROR: Accessibility service not connected"
+            val msg = "ERROR: Serviço de controle de toque não conectado"
             overlay?.updateStatus(msg)
             Log.e(TAG, "CMD: $msg")
             isBusy = false
