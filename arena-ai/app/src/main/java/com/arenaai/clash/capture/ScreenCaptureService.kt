@@ -109,8 +109,13 @@ class ScreenCaptureService : Service() {
         // mid-match, this is only a rough baseline until opponent plays are recognized.
         enemyElixirTracker.startMatch()
         val metrics = resources.displayMetrics
-        val width = metrics.widthPixels.coerceAtLeast(1)
-        val height = metrics.heightPixels.coerceAtLeast(1)
+        // Capture at a reduced resolution to avoid allocating full-screen RGBA buffers
+        // on memory-constrained phones while Clash Royale is running.
+        val sourceWidth = metrics.widthPixels.coerceAtLeast(1)
+        val sourceHeight = metrics.heightPixels.coerceAtLeast(1)
+        val scale = minOf(1f, 540f / maxOf(sourceWidth, sourceHeight))
+        val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
+        val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val density = metrics.densityDpi
 
         workerThread = HandlerThread("ArenaScreenFrames").also { it.start() }
@@ -122,11 +127,11 @@ class ScreenCaptureService : Service() {
                 try {
                     val now = System.currentTimeMillis()
                     // Do not analyze every display frame; cap diagnostics to about 4 FPS.
-                    val diagnostics = if (now - lastFrameAnalysisAt >= 250L) {
+                    val diagnostics = if (now - lastFrameAnalysisAt >= 500L) {
                         lastFrameAnalysisAt = now
                         frameAnalyzer.analyze(image)
                     } else null
-                    if (now - lastOcrAt >= 1600L) {
+                    if (now - lastOcrAt >= 2500L) {
                         lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
@@ -311,7 +316,7 @@ class ScreenCaptureService : Service() {
         if (sourceWidth <= 0 || sourceHeight <= 0 || pixelStride < 4) return null
 
         // Downsample before allocating pixels to keep memory use low on phones.
-        val scale = minOf(1f, 720f / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1f, 540f / maxOf(sourceWidth, sourceHeight))
         val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
         val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val pixels = IntArray(width * height)
