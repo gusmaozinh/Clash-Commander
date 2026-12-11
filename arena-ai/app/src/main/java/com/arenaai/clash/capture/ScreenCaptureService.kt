@@ -148,6 +148,7 @@ class ScreenCaptureService : Service() {
                                     if (clock != null) {
                                         val at = System.currentTimeMillis()
                                         val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                            .putString(KEY_MATCH_OCR_TEXT, recognizedText)
                                             .putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
                                             .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
                                             .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
