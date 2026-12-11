@@ -1,21 +1,27 @@
 # Arena AI
 
-Aplicativo Android independente, sem chave Gemini e sem chamadas de IA na nuvem.
+Aplicativo Android para desenvolver um piloto automático local para Clash Royale, sem chave Gemini e sem chamadas pagas de IA na nuvem.
+
+## Requisito central
+O usuário não deve digitar nem cadastrar as oito cartas. O baralho e o estado da partida precisam ser reconhecidos automaticamente pela captura visual autorizada do Android.
 
 ## Estado atual
-- Esqueleto Android com cadastro local de oito cartas.
-- Primeira camada de estratégia determinística em Kotlin: recebe um estado de batalha estruturado e escolhe entre defender, contra-atacar, pressionar ou guardar elixir.
-- Modelos de dados para cartas, ameaças, rotas e estado das torres.
+- Estrutura Android inicial.
+- Primeira camada heurística de estratégia em Kotlin: recebe um estado de batalha já estruturado e sugere defender, contra-atacar, pressionar ou guardar elixir.
+- Interface revisada para não pedir cadastro manual do baralho.
 
-## Limitações importantes
-O motor tático ainda não reconhece a tela, não estima elixir sozinho e não toca no Clash Royale. Ele só consegue decidir quando recebe dados de batalha corretos. Os pesos atuais são heurísticos iniciais, não um modelo treinado nem prova de desempenho competitivo.
+## O que ainda não funciona
+- Não captura nem interpreta a tela do Clash Royale.
+- Não reconhece automaticamente as cartas, tropas, elixir ou torres.
+- Não controla toques nem joga partidas.
+- A lógica tática é inicial e não foi validada em partidas reais.
 
-## Próximas etapas técnicas
-1. Criar testes automatizados para cenários de defesa, contra-ataque e pressão.
-2. Integrar captura de tela autorizada pelo Android.
-3. Desenvolver detector visual e validar cobertura das cartas e tropas atuais.
-4. Estimar elixir, ciclo e estado das torres a partir de observações ao longo do tempo.
-5. Ligar o estado reconhecido ao motor tático e medir decisões em partidas de teste.
-6. Avaliar controle de entrada compatível com Android e as regras do jogo, sem contornar proteções.
+## Próximas etapas
+1. Testes automatizados do motor tático com estados de batalha simulados.
+2. Captura de tela por MediaProjection, com consentimento explícito do Android.
+3. Detector visual local e avaliação de cobertura das cartas/tropas.
+4. Rastreamento temporal de elixir, ciclo, tropas e torres.
+5. Testes de decisões com dados reconhecidos e medição de desempenho.
+6. Avaliação de entrada por recursos normais de acessibilidade do Android, sem contornar proteções do jogo.
 
-A automação pode violar os termos da Supercell e causar punição na conta. Não declarar reconhecimento completo nem força competitiva até haver testes medidos.
+A automação pode violar os termos da Supercell e causar punição na conta. Não afirmar que o bot está pronto ou é competitivo sem testes reais.
