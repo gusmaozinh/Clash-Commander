@@ -9,6 +9,12 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
+import android.os.Looper
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -41,6 +47,9 @@ class ScreenCaptureService : Service() {
     private val tacticalEngine = TacticalEngine()
     private val enemyElixirTracker = EnemyElixirTracker()
     private var lastOcrAt = 0L
+    private var overlayView: TextView? = null
+    private var windowManager: WindowManager? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -93,6 +102,7 @@ class ScreenCaptureService : Service() {
     private fun startCapture() {
         val mediaProjection = projection ?: return
         handCardRecognizer.initialize(this)
+        showElixirOverlay()
         // The estimate starts from the game's usual opening elixir. If capture begins
         // mid-match, this is only a rough baseline until opponent plays are recognized.
         enemyElixirTracker.startMatch()
@@ -129,6 +139,7 @@ class ScreenCaptureService : Service() {
                                     // Never subtract elixir until an opponent card is positively identified.
                                     if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
                                         val estimate = enemyElixirTracker.current(clock.elapsedSeconds, now)
+                                        updateElixirOverlay(estimate.amount.toFloat())
                                         edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
                                             .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
                                             .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
@@ -236,6 +247,56 @@ class ScreenCaptureService : Service() {
             .apply()
     }
 
+    private fun showElixirOverlay() {
+        if (!Settings.canDrawOverlays(this) || overlayView != null) return
+        mainHandler.post {
+            if (overlayView != null || !Settings.canDrawOverlays(this)) return@post
+            try {
+                val view = TextView(this).apply {
+                    text = "ELIXIR RIVAL\nLendo partida..."
+                    textSize = 16f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    setPadding(18, 12, 18, 12)
+                    background = GradientDrawable().apply {
+                        setColor(Color.argb(225, 18, 30, 48))
+                        cornerRadius = 22f
+                        setStroke(2, Color.rgb(95, 190, 255))
+                    }
+                }
+                val params = WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.END
+                    x = 18
+                    y = 190
+                }
+                val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+                manager.addView(view, params)
+                windowManager = manager
+                overlayView = view
+            } catch (_: Exception) { overlayView = null }
+        }
+    }
+
+    private fun updateElixirOverlay(amount: Float) {
+        mainHandler.post {
+            overlayView?.text = "ELIXIR RIVAL\n" + String.format(java.util.Locale.US, "%.1f", amount.coerceIn(0f, 10f)) + " / 10\nEstimativa"
+        }
+    }
+
+    private fun removeElixirOverlay() {
+        mainHandler.post {
+            try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
+            overlayView = null
+            windowManager = null
+        }
+    }
+
     private fun imageToBitmap(image: android.media.Image): Bitmap? {
         val plane = image.planes.firstOrNull() ?: return null
         val sourceWidth = image.width
@@ -272,6 +333,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
+        removeElixirOverlay()
         opponentActivityDetector.reset()
         try { elixirOcr.close() } catch (_: Exception) {}
         try { matchClockOcr.close() } catch (_: Exception) {}
