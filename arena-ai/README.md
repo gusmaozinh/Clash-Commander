@@ -3,12 +3,19 @@
 Aplicativo Android independente, sem chave Gemini e sem chamadas de IA na nuvem.
 
 ## Estado atual
-Primeiro esqueleto: aplicativo Android abre e permite salvar um baralho personalizado de oito cartas localmente.
+- Esqueleto Android com cadastro local de oito cartas.
+- Primeira camada de estratégia determinística em Kotlin: recebe um estado de batalha estruturado e escolhe entre defender, contra-atacar, pressionar ou guardar elixir.
+- Modelos de dados para cartas, ameaças, rotas e estado das torres.
+
+## Limitações importantes
+O motor tático ainda não reconhece a tela, não estima elixir sozinho e não toca no Clash Royale. Ele só consegue decidir quando recebe dados de batalha corretos. Os pesos atuais são heurísticos iniciais, não um modelo treinado nem prova de desempenho competitivo.
 
 ## Próximas etapas técnicas
-1. Integrar captura de tela autorizada pelo Android.
-2. Treinar/integrar detector visual para cartas e unidades, validando a cobertura real das cartas atuais.
-3. Estimar elixir, ciclo e estado das torres.
-4. Criar motor de decisões e simulador/testes antes de qualquer automação de toques.
+1. Criar testes automatizados para cenários de defesa, contra-ataque e pressão.
+2. Integrar captura de tela autorizada pelo Android.
+3. Desenvolver detector visual e validar cobertura das cartas e tropas atuais.
+4. Estimar elixir, ciclo e estado das torres a partir de observações ao longo do tempo.
+5. Ligar o estado reconhecido ao motor tático e medir decisões em partidas de teste.
+6. Avaliar controle de entrada compatível com Android e as regras do jogo, sem contornar proteções.
 
-Não declarar reconhecimento completo nem força competitiva até haver testes medidos. A automação pode violar os termos da Supercell e causar punição na conta.
+A automação pode violar os termos da Supercell e causar punição na conta. Não declarar reconhecimento completo nem força competitiva até haver testes medidos.
