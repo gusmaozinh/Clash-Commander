@@ -166,7 +166,7 @@ object CommandRouter {
         // Exception: when autopilot is active, user voice commands always take priority.
         if (isBusy && !isAutopilot) {
             Log.d(TAG, "CMD: Busy, skipping '$transcript'")
-            overlay?.updateStatus("Wait...")
+            overlay?.updateStatus("Aguarde...")
             return
         }
 
@@ -252,7 +252,7 @@ object CommandRouter {
         }
         val zone = cmd.zone ?: CommandParser.getDefaultZone(cmd.card)
         if (zone == null) {
-            overlay?.updateStatus("Where? Say '${cmd.card} left/right/center'")
+            overlay?.updateStatus("Onde? Diga '${cmd.card} esquerda/direita/centro'")
             return
         }
         commandQueue.add(QueuedCommand(cmd.card, zone))
@@ -278,21 +278,21 @@ object CommandRouter {
     ) {
         // If parser found a card but no zone (5+ elixir), ask for zone instead of LLM
         if (cmd.card.isNotEmpty() && cmd.zone == null) {
-            val msg = "Where? Say '${cmd.card} left/right/center'"
+            val msg = "Onde? Diga '${cmd.card} esquerda/direita/centro'"
             overlay?.updateStatus(msg)
             Log.i(TAG, "CMD: $msg")
             return
         }
 
         if (BuildConfig.GEMINI_API_KEY.isBlank()) {
-            overlay?.updateStatus("Smart Path needs API key — use 'knight left' etc.")
+            overlay?.updateStatus("O modo inteligente precisa da chave Gemini. Use um comando como 'cavaleiro esquerda'.")
             Log.w(TAG, "CMD: SMART path skipped — no GEMINI_API_KEY")
             return
         }
 
         isBusy = true
         val startMs = System.currentTimeMillis()
-        overlay?.updateStatus("SMART: Thinking...")
+        overlay?.updateStatus("SMART: Pensando...")
         Log.i(TAG, "CMD: SMART path — calling Gemini Flash for '$rawTranscript'")
 
         scope.launch {
@@ -354,7 +354,7 @@ object CommandRouter {
                 val zone = json.get("zone")?.asString ?: ""
 
                 if (card.isBlank() || zone.isBlank()) {
-                    overlay?.updateStatus("SMART: Bad response ($reasoning)")
+                    overlay?.updateStatus("SMART: Resposta inválida ($reasoning)")
                     Log.w(TAG, "CMD: SMART returned empty card/zone: $cleanJson")
                     isBusy = false
                     return@launch
@@ -363,7 +363,7 @@ object CommandRouter {
                 // Resolve card name (Gemini may return slightly different casing)
                 val resolvedCard = resolveCardName(card)
                 if (resolvedCard == null) {
-                    overlay?.updateStatus("SMART: Unknown card '$card'")
+                    overlay?.updateStatus("SMART: Carta desconhecida '$card'")
                     Log.w(TAG, "CMD: SMART returned unknown card: $card")
                     isBusy = false
                     return@launch
@@ -372,7 +372,7 @@ object CommandRouter {
                 // Resolve zone (Gemini returns zone keys like "center", "left_bridge")
                 val resolvedZone = resolveZoneName(zone)
                 if (resolvedZone == null) {
-                    overlay?.updateStatus("SMART: Unknown zone '$zone'")
+                    overlay?.updateStatus("SMART: Posição desconhecida '$zone'")
                     Log.w(TAG, "CMD: SMART returned unknown zone: $zone")
                     isBusy = false
                     return@launch
@@ -636,7 +636,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
 
                     if (action == "wait") {
                         withContext(Dispatchers.Main) {
-                            overlay?.updateStatus("AUTO: Wait | $reasoning")
+                            overlay?.updateStatus("AUTO: Aguarde | $reasoning")
                         }
                         isBusy = false
                         continue
@@ -655,7 +655,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
 
                     if (!HandDetector.cardToSlot.containsKey(resolvedCard)) {
                         withContext(Dispatchers.Main) {
-                            overlay?.updateStatus("AUTO: $resolvedCard not in hand | $reasoning")
+                            overlay?.updateStatus("AUTO: $resolvedCard não está na mão | $reasoning")
                         }
                         isBusy = false
                         continue
@@ -713,7 +713,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         sttLatencyMs: Long
     ) {
         if (cmd.card.isEmpty() || cmd.targetCard == null) {
-            overlay?.updateStatus("TARGET: couldn't parse")
+            overlay?.updateStatus("TARGET: Não foi possível entender o comando")
             return
         }
 
@@ -738,17 +738,17 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         // Check card is in hand
         val slotIndex = HandDetector.cardToSlot[cmd.card]
         if (slotIndex == null) {
-            overlay?.updateStatus("TARGET: ${cmd.card} not in hand")
+            overlay?.updateStatus("TARGET: ${cmd.card} não está na mão")
             return
         }
         if (slotIndex < 0 || slotIndex >= Coordinates.CARD_SLOTS.size) {
-            overlay?.updateStatus("TARGET: Invalid slot $slotIndex")
+            overlay?.updateStatus("TARGET: Espaço inválido $slotIndex")
             return
         }
 
         val svc = ClashCompanionAccessibilityService.instance
         if (svc == null) {
-            overlay?.updateStatus("ERROR: Accessibility not connected")
+            overlay?.updateStatus("ERRO: Controle de toque não conectado")
             return
         }
 
@@ -781,7 +781,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
      */
     private fun executeConditionalPath(cmd: CommandParser.ParsedCommand) {
         if (cmd.triggerCard == null || cmd.card.isEmpty()) {
-            overlay?.updateStatus("RULE: couldn't parse rule")
+            overlay?.updateStatus("REGRA: Não foi possível entender a regra")
             Log.w(TAG, "CMD: Conditional parse incomplete: trigger=${cmd.triggerCard} card=${cmd.card}")
             return
         }
@@ -833,7 +833,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
                     if (HandDetector.cardToSlot.containsKey(rule.responseCard)) {
                         triggeredRules.add(rule)
                     } else {
-                        overlay?.updateStatus("RULE: ${rule.triggerCard} seen but ${rule.responseCard} not in hand")
+                        overlay?.updateStatus("REGRA: ${rule.triggerCard} detectada, mas ${rule.responseCard} não está na mão")
                     }
                 }
             } else {
@@ -892,13 +892,13 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         sttLatencyMs: Long
     ) {
         if (cmd.card.isEmpty()) {
-            overlay?.updateStatus("Queue: couldn't parse card")
+            overlay?.updateStatus("FILA: Não foi possível identificar a carta")
             Log.w(TAG, "CMD: Queue parse failed for '${cmd.rawTranscript}'")
             return
         }
 
         if (cmd.zone == null) {
-            val msg = "Where? Say '${cmd.card} left/right/center'"
+            val msg = "Onde? Diga '${cmd.card} esquerda/direita/centro'"
             overlay?.updateStatus(msg)
             Log.i(TAG, "CMD: Queue needs zone — $msg")
             return
@@ -910,7 +910,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         if (!isBusy && HandDetector.cardToSlot.containsKey(cmd.card)) {
             checkQueue()
         } else {
-            overlay?.updateStatus("QUEUED: ${cmd.card} -> ${cmd.zone} (waiting...)")
+            overlay?.updateStatus("NA FILA: ${cmd.card} -> ${cmd.zone} (aguardando...)")
         }
     }
 
@@ -971,7 +971,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         val count = commandQueue.size
         commandQueue.clear()
         if (count > 0) {
-            overlay?.updateStatus("Queue cleared ($count removed)")
+            overlay?.updateStatus("Fila limpa ($count removidas)")
             Log.i(TAG, "CMD: Queue cleared ($count entries)")
         }
     }
