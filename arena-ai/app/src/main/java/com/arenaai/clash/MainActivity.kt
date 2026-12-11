@@ -136,7 +136,7 @@ class MainActivity : Activity() {
         val enemyElixirAt = prefs.getLong(ScreenCaptureService.KEY_ENEMY_ELIXIR_AT, 0L)
         val enemyElixirAge = if (enemyElixirAt > 0L) ((System.currentTimeMillis() - enemyElixirAt).coerceAtLeast(0L) / 1000L) else -1L
         val enemyElixirText = if (enemyElixir >= 0f && enemyElixirAge <= 8L) {
-            "${String.format(java.util.Locale.US, "%.1f", enemyElixir.coerceIn(0f, 10f))}/10 (estimativa pelo relógio; $enemyPlaysObserved jogadas identificadas; atualização há ${enemyElixirAge}s)"
+            "${String.format(java.util.Locale.US, "%.1f", enemyElixir.coerceIn(0f, 10f))}/10 (parcial: não desconta cartas do adversário; $enemyPlaysObserved identificadas; atualização há ${enemyElixirAge}s)"
         } else "indisponível: aguardando leitura confiável do relógio"
         val matchClockText = if (matchRemaining >= 0) {
             val secondsText = (matchRemaining % 60).toString().padStart(2, '0')
