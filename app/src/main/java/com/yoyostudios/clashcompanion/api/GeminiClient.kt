@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 object GeminiClient {
 
     private const val TAG = "ClashCompanion"
-    private const val MODEL = "gemini-3-flash-preview"
+    private const val MODEL = "gemini-3.1-flash-lite"
     private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
     private val client = OkHttpClient.Builder()
