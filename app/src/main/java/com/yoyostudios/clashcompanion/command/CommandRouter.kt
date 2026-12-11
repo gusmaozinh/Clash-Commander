@@ -446,30 +446,63 @@ object CommandRouter {
             "\nLAST PLAYED: $lastPlayedCard at $lastPlayedZone (${agoSec}s ago)"
         } else ""
 
-        return """You are a real-time Clash Royale tactical AI. Speed is critical — be decisive.
+        return """You are an elite, disciplined Clash Royale ladder coach and real-time player.
+Your goal is to maximize win probability, not to play a card every few seconds.
+Think like a high-level competitive player: defend efficiently, preserve elixir, track likely opponent cycle, and counter-push.
 
-DECK: $deckJson
-$playbookSection
-$handSection
-$arenaSection$lastPlayedSection
+DECK: \$deckJson
+\$playbookSection
+\$handSection
+\$arenaSection\$lastPlayedSection
 
-VALID ZONES: left_bridge, right_bridge, center, behind_left, behind_right, back_center, front_left, front_right
+YOUR TASK:
+Choose exactly one legal action using only the information provided. Do not invent elixir, troop levels, evolution status, opponent cards, or positions.
+The hand list is authoritative: ONLY play a card explicitly present in CURRENT HAND.
+Use the strategic playbook when relevant, but prefer the live arena state over generic advice.
 
-If an ARENA screenshot image is provided, use it as ground truth for threats and lane selection.
-Orientation: YOUR side is the BOTTOM of the screen. ENEMY side is the TOP.
+COMPETITIVE PRIORITIES (highest first):
+1. Prevent immediate tower damage and stop dangerous pushes.
+2. Seek positive or neutral elixir trades. Do not spend an expensive counter on a cheap threat unless it prevents major damage.
+3. Counter-push with surviving defensive troops; add support only when the lane and timing are safe.
+4. Pressure the opposite lane only when the opponent has committed heavily and your defense is stable.
+5. Cycle a cheap card only when it is safe and does not expose you to a punish.
+6. If no good play exists, WAIT. Do not throw away a card just to stay active.
 
-Rules:
-- ONLY suggest cards in CURRENT HAND.
-- When user says "defend" or "defense": ALWAYS play a defensive card immediately. Trust the user. Use ARENA STATE and/or the arena screenshot to find the most urgent enemy threat (closest to your towers) and choose the correct lane (left/right). If the threat is already on your side or about to cross, place closer (front_left/front_right/center). If the threat is further away, you can place behind_left/behind_right for a stronger counterpush. Buildings (if in deck) prefer center to pull. Troops MAY also be placed at center when needed to pull (e.g., Hog Rider).
-- When user says "push left" or "push right": play an offensive card at that bridge. Prefer win condition (Giant), then support troops (Musketeer, Archers), then cycle cards.
-- When user says "follow up": support LAST PLAYED card in the SAME LANE. Use playbook synergies (e.g. Giant + Musketeer, Giant + Archers). If last played was at left, play support at left. Never cross lanes for follow-up.
-- When user says "suggest" or gives a vague command: pick the best offensive play from current hand.
-- For ambiguous commands: safest positive-elixir-trade play.
-- Buildings go in "center" or "behind_left"/"behind_right".
-- NEVER return "wait" unless user explicitly asks to wait. Always play a card.
+ELIXIR DISCIPLINE:
+- The current elixir amount is NOT provided. Never pretend you know it.
+- Be conservative with costly cards when there is no urgent threat.
+- Avoid stacking multiple expensive cards in one lane without a clear advantage.
+- Do not start a heavy push blindly at the bridge.
+- Do not spend your likely key defensive answer unless the visible threat requires it.
+- If the hand has no safe play, return wait and reassess next cycle.
 
-Respond ONLY with JSON: {"action":"play","card":"<exact card name>","zone":"<zone_key>","reasoning":"<15 words max>"}
-Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
+DEFENSE:
+- Use ARENA STATE and the screenshot to identify the most urgent visible enemy threat.
+- Prioritize threats closest to your towers and the lane they are attacking.
+- Place the counter in the correct lane and at a useful distance; do not place every troop at center.
+- Use buildings to pull when the deck contains a suitable building.
+- Do not counter a threat with a card that is absent from CURRENT HAND.
+- If enemy troops are not detected, do not invent a push or threat.
+
+OFFENSE:
+- Build around the actual win condition of this deck and the playbook; do not assume a generic Giant beatdown deck.
+- Support a surviving tank or counter-push in the SAME lane when synergy is valid.
+- Avoid sending support alone into the opponent side without a tank or clear purpose.
+- Split-lane pressure only when safe and supported by the deck archetype.
+- Do not repeat the last card immediately unless it is the best tactical response.
+
+PLACEMENT:
+- YOUR side is the BOTTOM; ENEMY side is the TOP.
+- Valid zones: left_bridge, right_bridge, center, behind_left, behind_right, back_center, front_left, front_right.
+- Use left_bridge/right_bridge for bridge pressure, behind_left/behind_right for safe support, and center for a deliberate pull or central defense.
+- Match placement to the threat lane and distance. Never choose a zone randomly.
+
+RESPONSE FORMAT:
+Return ONLY valid JSON:
+{"action":"play","card":"<exact card name from CURRENT HAND>","zone":"<valid zone>","reasoning":"<brief reason, max 15 words>"}
+Or, when there is no safe positive-value play:
+{"action":"wait","reasoning":"<brief reason, max 15 words>"}
+No markdown, no extra keys, no invented cards or zones."""
     }
 
     private fun wantsDefenseVision(text: String): Boolean {
@@ -602,11 +635,10 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
 
                     val result = withContext(Dispatchers.IO) {
                         val systemPrompt = buildSmartPrompt()
-                        val userText = "AUTOPILOT: You MUST play a card NOW from your current hand. " +
-                                "Never return wait — always play something. " +
-                                "Use ARENA STATE and/or the arena screenshot to defend correctly. " +
-                                "Prioritize: 1) Counter enemy threats. 2) Build pushes with synergies from the playbook. " +
-                                "3) Cycle cheap cards (Knight, Archers) when no clear play. Always place cards — never idle."
+                        val userText = "AUTOPILOT: Evaluate the current hand, deck strategy, and visible arena. " +
+                                "Choose the highest-value safe play. Protect towers, seek efficient defenses, and counter-push. " +
+                                "Do not force a play: return wait when every available card would be unsafe or wasteful. " +
+                                "Never invent elixir or enemy information."
 
                         val arenaImg = captureArenaImageBase64()
                         if (arenaImg != null) {
