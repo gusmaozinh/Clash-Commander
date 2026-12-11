@@ -45,7 +45,20 @@ jobs:
           chmod +x gradlew
           bash scripts/bootstrap_sherpa_deps.sh
         
+      - name: Configurar chave Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "Chave Gemini não configurada"
+            exit 1
+          fi
+          # Pass the secret through the environment; do not print it.
+          test -n "$GEMINI_API_KEY"
+
       - name: Compilar APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Salvar APK

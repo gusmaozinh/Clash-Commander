@@ -11,6 +11,26 @@ val localProps = Properties()
 val localPropsFile = rootProject.file("local.properties")
 if (localPropsFile.exists()) localProps.load(localPropsFile.inputStream())
 
+// Escape values before generating Java string literals in BuildConfig.
+fun String.toBuildConfigLiteral(): String = buildString {
+    append('\"')
+    for (character in this@toBuildConfigLiteral) {
+        when (character) {
+            '\\' -> append("\\\\")
+            '\"' -> append("\\\"")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> append(character)
+        }
+    }
+    append('\"')
+}
+
+// Prefer the Actions secret; fall back to local.properties for local builds.
+val geminiApiKey = System.getenv("GEMINI_API_KEY")
+    ?: localProps.getProperty("GEMINI_API_KEY", "")
+
 android {
     namespace = "com.yoyostudios.clashcompanion"
     compileSdk = 35
@@ -22,9 +42,9 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        buildConfigField("String", "ANTHROPIC_API_KEY", "\"${localProps.getProperty("ANTHROPIC_API_KEY", "")}\"")
-        buildConfigField("String", "GEMINI_API_KEY", "\"${localProps.getProperty("GEMINI_API_KEY", "")}\"")
-        buildConfigField("String", "ROBOFLOW_API_KEY", "\"${localProps.getProperty("ROBOFLOW_API_KEY", "")}\"")
+        buildConfigField("String", "ANTHROPIC_API_KEY", localProps.getProperty("ANTHROPIC_API_KEY", "").toBuildConfigLiteral())
+        buildConfigField("String", "GEMINI_API_KEY", geminiApiKey.toBuildConfigLiteral())
+        buildConfigField("String", "ROBOFLOW_API_KEY", localProps.getProperty("ROBOFLOW_API_KEY", "").toBuildConfigLiteral())
     }
 
     buildTypes {
