@@ -30,6 +30,7 @@ class ScreenCaptureService : Service() {
     private var isStopping = false
     private val frameAnalyzer = FrameAnalyzer()
     private val elixirOcr = ElixirOcr()
+    private val handCardRecognizer = HandCardRecognizer()
     private var lastOcrAt = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -82,6 +83,7 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
+        handCardRecognizer.initialize(this)
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels.coerceAtLeast(1)
         val height = metrics.heightPixels.coerceAtLeast(1)
@@ -100,6 +102,16 @@ class ScreenCaptureService : Service() {
                         lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
+                            val handCandidates = handCardRecognizer.recognize(bitmap)
+                            val handText = handCandidates.sortedBy { it.slot }.joinToString(" | ") { candidate ->
+                                val readableName = candidate.name.replace("-", " ").replaceFirstChar { it.uppercase() }
+                                "${candidate.slot + 1}: $readableName (${(candidate.confidence * 100).toInt()}%)"
+                            }
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putString(KEY_HAND_CARDS, handText)
+                                .putLong(KEY_HAND_CARDS_AT, System.currentTimeMillis())
+                                .putBoolean(KEY_HAND_MODEL_READY, handCardRecognizer.isReady)
+                                .apply()
                             elixirOcr.recognize(bitmap) { candidate ->
                                 val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                                     .putLong(KEY_OCR_AT, System.currentTimeMillis())
@@ -194,6 +206,7 @@ class ScreenCaptureService : Service() {
         if (isStopping) return
         isStopping = true
         try { elixirOcr.close() } catch (_: Exception) {}
+        try { handCardRecognizer.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null) } catch (_: Exception) {}
@@ -269,6 +282,9 @@ class ScreenCaptureService : Service() {
         const val KEY_ELIXIR_CANDIDATE = "elixir_candidate"
         const val KEY_ELIXIR_CONFIDENCE = "elixir_confidence"
         const val KEY_OCR_AT = "elixir_ocr_at"
+        const val KEY_HAND_CARDS = "hand_cards"
+        const val KEY_HAND_CARDS_AT = "hand_cards_at"
+        const val KEY_HAND_MODEL_READY = "hand_model_ready"
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
