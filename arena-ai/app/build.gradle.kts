@@ -12,6 +12,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("../app/src/main/assets"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -20,6 +21,7 @@ android {
 dependencies {
     // Bundled on-device OCR; no cloud key or network request is required.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("org.pytorch:pytorch_android_lite:2.1.0")
 }
 kotlin {
     compilerOptions {
