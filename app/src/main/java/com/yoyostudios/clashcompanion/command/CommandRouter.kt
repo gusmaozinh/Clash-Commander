@@ -450,10 +450,10 @@ object CommandRouter {
 Your goal is to maximize win probability, not to play a card every few seconds.
 Think like a high-level competitive player: defend efficiently, preserve elixir, track likely opponent cycle, and counter-push.
 
-DECK: \$deckJson
-\$playbookSection
-\$handSection
-\$arenaSection\$lastPlayedSection
+DECK: $deckJson
+$playbookSection
+$handSection
+$arenaSection$lastPlayedSection
 
 YOUR TASK:
 Choose exactly one legal action using only the information provided. Do not invent elixir, troop levels, evolution status, opponent cards, or positions.
