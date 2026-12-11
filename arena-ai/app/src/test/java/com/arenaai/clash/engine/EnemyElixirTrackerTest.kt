@@ -36,12 +36,16 @@ class EnemyElixirTrackerTest {
     fun appliesDoubleElixirRateAfterTwoMinutes() {
         val tracker = EnemyElixirTracker()
         tracker.startMatch(now = 0L)
-        tracker.current(matchElapsedSeconds = 110, now = 110_000L)
+        tracker.current(matchElapsedSeconds = 120, now = 120_000L)
+        tracker.recordOpponentPlay(
+            elixirCost = 10,
+            matchElapsedSeconds = 120,
+            now = 120_000L
+        )
 
         val estimate = tracker.current(matchElapsedSeconds = 121, now = 121_000L)
 
-        val expected = 5.0 + (120_000.0 / 2_800.0) + (1_000.0 / 1_400.0)
-        assertEquals(expected, estimate.amount, 0.001)
+        assertEquals(1_000.0 / 1_400.0, estimate.amount, 0.001)
     }
 
     @Test
