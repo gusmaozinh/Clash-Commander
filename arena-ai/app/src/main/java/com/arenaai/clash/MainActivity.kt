@@ -107,12 +107,15 @@ class MainActivity : Activity() {
     private fun refreshDiagnostics() {
         val prefs = getSharedPreferences(ScreenCaptureService.PREFS, MODE_PRIVATE)
         val active = prefs.getBoolean(ScreenCaptureService.KEY_CAPTURE_ACTIVE, false)
+        val captureError = prefs.getString(ScreenCaptureService.KEY_CAPTURE_ERROR, null)
         val frames = prefs.getLong(ScreenCaptureService.KEY_FRAME_COUNT, 0L)
         captureStatus.text = if (active) "Captura da tela: ATIVA" else "Captura da tela: desligada"
         captureStatus.setTextColor(if (active) Color.rgb(95, 220, 160) else Color.rgb(255, 205, 95))
 
         if (frames <= 0L) {
-            diagnostics.text = if (active) {
+            diagnostics.text = if (!captureError.isNullOrBlank()) {
+                "Falha na captura: " + captureError + "\n\nEsse erro ajuda a identificar por que o Arena AI está fechando."
+            } else if (active) {
                 "Captura ligada, aguardando o primeiro quadro. Toque em atualizar em alguns segundos."
             } else {
                 "Nenhum quadro recebido nesta sessão. Autorize a captura para testar."
