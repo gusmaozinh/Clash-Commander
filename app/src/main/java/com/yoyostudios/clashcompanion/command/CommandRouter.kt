@@ -620,8 +620,10 @@ No markdown, no extra keys, no invented cards or zones."""
         Log.i(TAG, "CMD: Autopilot STARTED")
 
         autopilotJob = scope.launch {
+            // Back off after Gemini 429 responses instead of retrying every 4 seconds.
+            var rateLimitBackoffMs = 0L
             while (isActive) {
-                delay(AUTOPILOT_INTERVAL_MS)
+                delay(if (rateLimitBackoffMs > 0L) rateLimitBackoffMs else AUTOPILOT_INTERVAL_MS)
 
                 // Expose each stage so the user can see why the autopilot is waiting.
                 if (isBusy) {
@@ -681,6 +683,8 @@ No markdown, no extra keys, no invented cards or zones."""
                         }
                     }
 
+                    // A successful API response clears any previous rate-limit backoff.
+                    rateLimitBackoffMs = 0L
                     val elapsed = System.currentTimeMillis() - startMs
                     val cleanJson = GeminiClient.cleanJsonResponse(result)
                     val json = JsonParser.parseString(cleanJson).asJsonObject
@@ -734,10 +738,23 @@ No markdown, no extra keys, no invented cards or zones."""
                         )
                     }
                 } catch (e: Exception) {
-                    val errorText = e.message?.take(70) ?: e.javaClass.simpleName
+                    val fullError = e.message ?: e.javaClass.simpleName
+                    val isRateLimited = fullError.contains("429") ||
+                            fullError.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+                            fullError.contains("quota", ignoreCase = true)
+                    val errorText = fullError.take(70)
                     Log.e(TAG, "CMD: AUTOPILOT error: $errorText", e)
-                    withContext(Dispatchers.Main) {
-                        overlay?.updateStatus("AUTO: erro na análise — $errorText")
+                    if (isRateLimited) {
+                        rateLimitBackoffMs = if (rateLimitBackoffMs == 0L) 30_000L
+                            else (rateLimitBackoffMs * 2).coerceAtMost(300_000L)
+                        withContext(Dispatchers.Main) {
+                            overlay?.updateStatus("AUTO: limite Gemini atingido; nova tentativa em ${rateLimitBackoffMs / 1000}s")
+                        }
+                        Log.w(TAG, "CMD: Gemini rate limit; backing off for ${rateLimitBackoffMs}ms")
+                    } else {
+                        withContext(Dispatchers.Main) {
+                            overlay?.updateStatus("AUTO: erro na análise — $errorText")
+                        }
                     }
                     isBusy = false
                 }
