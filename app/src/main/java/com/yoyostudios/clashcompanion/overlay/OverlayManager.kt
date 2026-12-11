@@ -153,7 +153,7 @@ class OverlayManager(private val context: Context) {
                     updateStatus("Ouvindo...")
                 } else {
                     svc.stopListening()
-                    text = "Listen"
+                    text = "Ouvir"
                     isListening = false
                     updateStatus("Reconhecimento pausado")
                 }
