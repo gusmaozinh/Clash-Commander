@@ -47,6 +47,7 @@ class ScreenCaptureService : Service() {
     private val tacticalEngine = TacticalEngine()
     private val enemyElixirTracker = EnemyElixirTracker()
     private var lastOcrAt = 0L
+    private var lastFrameAnalysisAt = 0L
     private var overlayView: TextView? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -101,7 +102,8 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
-        handCardRecognizer.initialize(this)
+        // Keep the capture startup lightweight. Loading the PyTorch model here can
+        // spike memory on phones and destabilize the game being captured.
         showElixirOverlay()
         // The estimate starts from the game's usual opening elixir. If capture begins
         // mid-match, this is only a rough baseline until opponent plays are recognized.
@@ -118,9 +120,13 @@ class ScreenCaptureService : Service() {
             val image = reader.acquireLatestImage()
             if (image != null) {
                 try {
-                    val diagnostics = frameAnalyzer.analyze(image)
                     val now = System.currentTimeMillis()
-                    if (now - lastOcrAt >= 900L) {
+                    // Do not analyze every display frame; cap diagnostics to about 4 FPS.
+                    val diagnostics = if (now - lastFrameAnalysisAt >= 250L) {
+                        lastFrameAnalysisAt = now
+                        frameAnalyzer.analyze(image)
+                    } else null
+                    if (now - lastOcrAt >= 1600L) {
                         lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
@@ -155,11 +161,10 @@ class ScreenCaptureService : Service() {
                                     .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
                                     .apply()
                             }
-                            val handCandidates = handCardRecognizer.recognize(bitmap)
-                            val handText = handCandidates.sortedBy { it.slot }.joinToString(" | ") { candidate ->
-                                val readableName = candidate.name.replace("-", " ").replaceFirstChar { it.uppercase() }
-                                "${candidate.slot + 1}: $readableName (${(candidate.confidence * 100).toInt()}%)"
-                            }
+                            // Card-model inference is intentionally paused in stability mode.
+                            // It will be re-enabled after capture is validated on real devices.
+                            val handCandidates = emptyList<HandCardRecognizer.CardCandidate>()
+                            val handText = "Pausado temporariamente para evitar travamentos durante a captura."
                             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                             val availableCards = handCandidates.mapNotNull { CardCatalog.find(it.name) }
                             val knownElixir = prefs.getInt(KEY_ELIXIR_CANDIDATE, -1)
@@ -187,7 +192,7 @@ class ScreenCaptureService : Service() {
                             prefs.edit()
                                 .putString(KEY_HAND_CARDS, handText)
                                 .putLong(KEY_HAND_CARDS_AT, System.currentTimeMillis())
-                                .putBoolean(KEY_HAND_MODEL_READY, handCardRecognizer.isReady)
+                                .putBoolean(KEY_HAND_MODEL_READY, false)
                                 .putString(KEY_MOVE_SUGGESTION, suggestion)
                                 .apply()
                             elixirOcr.recognize(bitmap) { candidate ->
@@ -306,7 +311,7 @@ class ScreenCaptureService : Service() {
         if (sourceWidth <= 0 || sourceHeight <= 0 || pixelStride < 4) return null
 
         // Downsample before allocating pixels to keep memory use low on phones.
-        val scale = minOf(1f, 960f / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1f, 720f / maxOf(sourceWidth, sourceHeight))
         val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
         val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val pixels = IntArray(width * height)
