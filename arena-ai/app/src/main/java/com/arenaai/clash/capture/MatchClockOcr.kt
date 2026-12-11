@@ -59,7 +59,7 @@ class MatchClockOcr {
     companion object {
         /** Accepts only the regular 3-minute countdown format, e.g. 2:59 or 0:07. */
         fun parseRemainingSeconds(rawText: String): Int? {
-            val normalized = rawText.trim().replace('：', ':').replace(' ', '')
+            val normalized = rawText.trim().replace('：', ':').replace(" ", "")
             val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(normalized) ?: return null
             val minutes = match.groupValues[1].toIntOrNull() ?: return null
             val seconds = match.groupValues[2].toIntOrNull() ?: return null
