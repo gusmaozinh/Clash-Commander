@@ -86,23 +86,63 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Play a card: tap the card slot, wait briefly, then tap the target zone.
+     * Retry a tap when Android reports an active touch or rejects/cancels a gesture.
+     * Never overrides the touch-active safety check.
      */
-    fun playCard(slotX: Float, slotY: Float, zoneX: Float, zoneY: Float) {
-        val tapOk = safeTap(slotX, slotY, object : GestureResultCallback() {
+    private fun safeTapWithRetry(
+        x: Float,
+        y: Float,
+        label: String,
+        attemptsRemaining: Int,
+        onCompleted: () -> Unit = {}
+    ) {
+        if (isTouchActive) {
+            if (attemptsRemaining <= 0) {
+                Log.w(TAG, "$label tap abandoned — touch remained active")
+                return
+            }
+            handler.postDelayed({
+                safeTapWithRetry(x, y, label, attemptsRemaining - 1, onCompleted)
+            }, 120)
+            return
+        }
+
+        val accepted = safeTap(x, y, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
-                // Card slot tapped, now tap the zone after a short delay
-                handler.postDelayed({
-                    safeTap(zoneX, zoneY)
-                }, 80)
+                Log.i(TAG, "$label tap completed")
+                onCompleted()
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
-                Log.w(TAG, "Card slot tap cancelled")
+                Log.w(TAG, "$label tap cancelled")
+                if (attemptsRemaining > 0) {
+                    handler.postDelayed({
+                        safeTapWithRetry(x, y, label, attemptsRemaining - 1, onCompleted)
+                    }, 120)
+                }
             }
         })
-        if (!tapOk) {
-            Log.w(TAG, "playCard failed — touch active, release screen first")
+
+        if (!accepted) {
+            Log.w(TAG, "$label tap was not accepted")
+            if (attemptsRemaining > 0) {
+                handler.postDelayed({
+                    safeTapWithRetry(x, y, label, attemptsRemaining - 1, onCompleted)
+                }, 120)
+            }
+        }
+    }
+
+    /**
+     * Play a card: tap the card slot, then tap the target zone after the
+     * touch-interaction cooldown has had time to clear.
+     */
+    fun playCard(slotX: Float, slotY: Float, zoneX: Float, zoneY: Float) {
+        safeTapWithRetry(slotX, slotY, "Card slot", 3) {
+            // The touch-end guard has a 100ms cooldown; leave additional margin.
+            handler.postDelayed({
+                safeTapWithRetry(zoneX, zoneY, "Arena target", 3)
+            }, 180)
         }
     }
 }
