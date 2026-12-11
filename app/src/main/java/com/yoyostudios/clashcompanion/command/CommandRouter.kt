@@ -433,8 +433,11 @@ object CommandRouter {
         val handCards = (0..3).mapNotNull { slot ->
             hand[slot]?.let { "slot ${slot + 1}: $it" }
         }.joinToString(" | ")
+        val missingHandSlots = (0..3).filter { hand[it].isNullOrBlank() }
         val handSection = if (handCards.isNotBlank()) {
-            "CURRENT HAND (authoritative live detection, left to right): $handCards"
+            "CURRENT HAND (authoritative live detection, left to right): $handCards\n" +
+                "UNREADABLE SLOTS (must never be played): " +
+                if (missingHandSlots.isEmpty()) "none" else missingHandSlots.joinToString { "slot ${it + 1}" }
         } else {
             "CURRENT HAND: Unknown (hand detection not ready)"
         }
@@ -654,23 +657,23 @@ No markdown, no extra keys, no invented cards or zones."""
                 }
                 val hand = HandDetector.currentHand
                 val playableHand = hand.filterKeys { it in 0..3 }
-                val missingSlots = (0..3).filter { hand[it].isNullOrBlank() }
-                if (missingSlots.isNotEmpty()) {
+                if (playableHand.isEmpty()) {
                     val scanState = when {
                         !HandDetector.isScanning -> "leitura de cartas não está ativa"
                         !HandDetector.isCalibrated -> "modelo de reconhecimento não carregado"
-                        else -> "cartas não reconhecidas nos espaços ${missingSlots.joinToString()}"
+                        else -> "nenhuma carta reconhecida nos 4 espaços"
                     }
                     withContext(Dispatchers.Main) {
-                        overlay?.updateStatus("AUTO: aguardando leitura completa — $scanState")
+                        overlay?.updateStatus("AUTO: aguardando cartas — $scanState")
                     }
-                    Log.w(TAG, "CMD: Autopilot waiting for full hand; scanning=${HandDetector.isScanning}, calibrated=${HandDetector.isCalibrated}, hand=${hand}")
+                    Log.w(TAG, "CMD: Autopilot has no recognized hand cards; scanning=${HandDetector.isScanning}, calibrated=${HandDetector.isCalibrated}, hand=${hand}")
                     continue
                 }
 
-                val handSummary = (0..3).map { hand[it] ?: "?" }.joinToString(" | ")
+                val handSummary = (0..3).map { slot -> hand[slot] ?: "?" }.joinToString(" | ")
+                val recognizedCount = playableHand.size
                 withContext(Dispatchers.Main) {
-                    overlay?.updateStatus("AUTO: cartas detectadas ($handSummary); analisando...")
+                    overlay?.updateStatus("AUTO: $recognizedCount/4 cartas ($handSummary); analisando...")
                 }
 
                 // Call Gemini for decision
