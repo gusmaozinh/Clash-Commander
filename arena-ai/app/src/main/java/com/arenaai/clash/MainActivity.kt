@@ -175,6 +175,7 @@ class MainActivity : Activity() {
             "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\n" +
             "Análise tática: $moveSuggestion\n" +
             "Relógio da partida: $matchClockText\n" +
+            "Texto lido pelo OCR: ${if (matchOcrText.isBlank()) "nenhum texto" else matchOcrText}\n" +
             "Elixir estimado do adversário: $enemyElixirText\n" +
             "Adversário: $opponentActivity\n" +
             "O aviso detecta mudança visual, não identifica a carta.\n" +
