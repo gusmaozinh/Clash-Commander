@@ -17,7 +17,13 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var isTouchActive = false
+    @Volatile private var isTouchActive = false
+    private val touchFailsafe = Runnable {
+        // Some Android/Xiaomi builds can miss TOUCH_INTERACTION_END.
+        // Do not leave automation permanently blocked in that case.
+        isTouchActive = false
+        Log.w(TAG, "Touch interaction watchdog cleared stale touch state")
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -29,9 +35,14 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
         when (event?.eventType) {
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
                 isTouchActive = true
+                handler.removeCallbacks(touchFailsafe)
+                // A real held touch normally ends quickly. If the END event is
+                // lost by the device firmware, release the stale guard.
+                handler.postDelayed(touchFailsafe, 900)
             }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> {
-                handler.postDelayed({ isTouchActive = false }, 100) // 100ms cooldown
+                handler.removeCallbacks(touchFailsafe)
+                handler.postDelayed({ isTouchActive = false }, 100)
             }
         }
     }
@@ -41,25 +52,27 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         super.onDestroy()
         instance = null
         Log.i(TAG, "AccessibilityService destroyed")
     }
 
     /**
-     * Safe tap that avoids the Android 15/16 dispatchGesture freeze bug.
-     * Won't fire if user is currently touching the screen.
+     * Safe tap that avoids dispatching while a touch interaction is active.
      */
     fun safeTap(x: Float, y: Float, callback: GestureResultCallback? = null): Boolean {
         if (isTouchActive) {
-            Log.w(TAG, "Touch active — skipping gesture (freeze prevention)")
+            Log.w(TAG, "Touch active — delaying gesture")
             return false
         }
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 60))
             .build()
-        return dispatchGesture(gesture, callback, null)
+        val accepted = dispatchGesture(gesture, callback, null)
+        Log.i(TAG, "Tap dispatch accepted=$accepted at ($x,$y)")
+        return accepted
     }
 
     /**
@@ -72,7 +85,7 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
         callback: GestureResultCallback? = null
     ): Boolean {
         if (isTouchActive) {
-            Log.w(TAG, "Touch active — skipping drag (freeze prevention)")
+            Log.w(TAG, "Touch active — skipping drag")
             return false
         }
         val path = Path().apply {
@@ -82,12 +95,13 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
             .build()
-        return dispatchGesture(gesture, callback, null)
+        val accepted = dispatchGesture(gesture, callback, null)
+        Log.i(TAG, "Drag dispatch accepted=$accepted")
+        return accepted
     }
 
     /**
      * Retry a tap when Android reports an active touch or rejects/cancels a gesture.
-     * Never overrides the touch-active safety check.
      */
     private fun safeTapWithRetry(
         x: Float,
@@ -98,12 +112,12 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
     ) {
         if (isTouchActive) {
             if (attemptsRemaining <= 0) {
-                Log.w(TAG, "$label tap abandoned — touch remained active")
+                Log.e(TAG, "$label tap abandoned — touch remained active")
                 return
             }
             handler.postDelayed({
                 safeTapWithRetry(x, y, label, attemptsRemaining - 1, onCompleted)
-            }, 120)
+            }, 180)
             return
         }
 
@@ -118,7 +132,7 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
                 if (attemptsRemaining > 0) {
                     handler.postDelayed({
                         safeTapWithRetry(x, y, label, attemptsRemaining - 1, onCompleted)
-                    }, 120)
+                    }, 180)
                 }
             }
         })
@@ -128,21 +142,21 @@ class ClashCompanionAccessibilityService : AccessibilityService() {
             if (attemptsRemaining > 0) {
                 handler.postDelayed({
                     safeTapWithRetry(x, y, label, attemptsRemaining - 1, onCompleted)
-                }, 120)
+                }, 180)
             }
         }
     }
 
     /**
-     * Play a card: tap the card slot, then tap the target zone after the
-     * touch-interaction cooldown has had time to clear.
+     * Play a card: tap the card slot, then tap the target zone after
+     * Android has completed the first gesture and its touch cooldown.
      */
     fun playCard(slotX: Float, slotY: Float, zoneX: Float, zoneY: Float) {
-        safeTapWithRetry(slotX, slotY, "Card slot", 3) {
-            // The touch-end guard has a 100ms cooldown; leave additional margin.
+        Log.i(TAG, "playCard requested: slot=($slotX,$slotY), target=($zoneX,$zoneY)")
+        safeTapWithRetry(slotX, slotY, "Card slot", 8) {
             handler.postDelayed({
-                safeTapWithRetry(zoneX, zoneY, "Arena target", 3)
-            }, 180)
+                safeTapWithRetry(zoneX, zoneY, "Arena target", 8)
+            }, 220)
         }
     }
 }
