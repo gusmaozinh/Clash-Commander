@@ -27,11 +27,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Log
 import com.arenaai.clash.R
-import com.arenaai.clash.engine.BattleState
-import com.arenaai.clash.engine.CardCatalog
 import com.arenaai.clash.engine.EnemyElixirTracker
-import com.arenaai.clash.engine.Lane
-import com.arenaai.clash.engine.TacticalEngine
 
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -40,15 +36,6 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var frameCount = 0L
     private var isStopping = false
-    private val frameAnalyzer = FrameAnalyzer()
-    private val opponentActivityDetector = OpponentActivityDetector()
-    private val elixirOcr = ElixirOcr()
-    private val matchClockOcr = MatchClockOcr()
-    private val handCardRecognizer = HandCardRecognizer()
-    private val tacticalEngine = TacticalEngine()
-    private val enemyElixirTracker = EnemyElixirTracker()
-    private var lastOcrAt = 0L
-    private var lastFrameAnalysisAt = 0L
     private var overlayView: TextView? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -109,18 +96,12 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
-        // Keep the capture startup lightweight. Loading the PyTorch model here can
-        // spike memory on phones and destabilize the game being captured.
-        showElixirOverlay()
-        // The estimate starts from the game's usual opening elixir. If capture begins
-        // mid-match, this is only a rough baseline until opponent plays are recognized.
-        enemyElixirTracker.startMatch()
+        // Minimal capture-only mode to isolate MediaProjection stability on the device.
+        // No OCR, ML model, bitmap conversion, overlay or tactical processing runs here.
         val metrics = resources.displayMetrics
-        // Capture at a reduced resolution to avoid allocating full-screen RGBA buffers
-        // on memory-constrained phones while Clash Royale is running.
         val sourceWidth = metrics.widthPixels.coerceAtLeast(1)
         val sourceHeight = metrics.heightPixels.coerceAtLeast(1)
-        val scale = minOf(1f, 540f / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1f, 480f / maxOf(sourceWidth, sourceHeight))
         val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
         val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val density = metrics.densityDpi
@@ -129,124 +110,30 @@ class ScreenCaptureService : Service() {
         val handler = Handler(workerThread!!.looper)
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
-            val image = reader.acquireLatestImage()
-            if (image != null) {
-                try {
-                    val now = System.currentTimeMillis()
-                    // Do not analyze every display frame; cap diagnostics to about 4 FPS.
-                    val diagnostics = if (now - lastFrameAnalysisAt >= 500L) {
-                        lastFrameAnalysisAt = now
-                        frameAnalyzer.analyze(image)
-                    } else null
-                    if (now - lastOcrAt >= 2500L) {
-                        lastOcrAt = now
-                        val bitmap = imageToBitmap(image)
-                        if (bitmap != null) {
-                            val activity = opponentActivityDetector.analyze(bitmap)
-                            val clockBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                            matchClockOcr.recognize(clockBitmap) { clock ->
-                                if (clock != null) {
-                                    val now = System.currentTimeMillis()
-                                    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                                    val edit = prefs.edit()
-                                        .putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
-                                        .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
-                                        .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
-                                        .putLong(KEY_MATCH_CLOCK_AT, now)
-                                    // Clock-only regeneration is safe to show as a rough estimate.
-                                    // Never subtract elixir until an opponent card is positively identified.
-                                    if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                        val estimate = enemyElixirTracker.current(clock.elapsedSeconds, now)
-                                        updateElixirOverlay(estimate.amount.toFloat())
-                                        edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
-                                            .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
-                                            .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
-                                            .putLong(KEY_ENEMY_ELIXIR_AT, now)
-                                    }
-                                    edit.apply()
-                                }
-                                clockBitmap.recycle()
-                            }
-                            if (activity != null) {
-                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                    .putString(KEY_OPPONENT_ACTIVITY, "Atividade visual: ${activity.changedCells} áreas alteradas (${activity.zones.joinToString(", ")})")
-                                    .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
-                                    .apply()
-                            }
-                            // Card-model inference is intentionally paused in stability mode.
-                            // It will be re-enabled after capture is validated on real devices.
-                            val handCandidates = emptyList<HandCardRecognizer.CardCandidate>()
-                            val handText = "Pausado temporariamente para evitar travamentos durante a captura."
-                            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                            val availableCards = handCandidates.mapNotNull { CardCatalog.find(it.name) }
-                            val knownElixir = prefs.getInt(KEY_ELIXIR_CANDIDATE, -1)
-                            val elixirConfidence = prefs.getFloat(KEY_ELIXIR_CONFIDENCE, 0f)
-                            val hasReliableElixir = prefs.getBoolean(KEY_ELIXIR_FOUND, false) &&
-                                knownElixir in 0..10 && elixirConfidence >= 0.75f
-                            val suggestion = if (hasReliableElixir && availableCards.isNotEmpty()) {
-                                val move = tacticalEngine.chooseMove(
-                                    BattleState(
-                                        ownElixir = knownElixir,
-                                        ownTowerHealthLeft = 1,
-                                        ownTowerHealthRight = 1,
-                                        enemyTowerHealthLeft = 1,
-                                        enemyTowerHealthRight = 1,
-                                        threats = emptyList(),
-                                        availableCards = availableCards.distinctBy { it.id }.take(4),
-                                        secondsRemaining = 180
-                                    )
-                                )
-                                if (move.card == null) "Aguardar: ${move.reason}"
-                                else "Sugestão: ${move.card.name} na ${if (move.lane == Lane.LEFT) "esquerda" else "direita"} — ${move.reason}"
-                            } else {
-                                "Aguardando leitura confiável de elixir e cartas conhecidas."
-                            }
-                            prefs.edit()
-                                .putString(KEY_HAND_CARDS, handText)
-                                .putLong(KEY_HAND_CARDS_AT, System.currentTimeMillis())
-                                .putBoolean(KEY_HAND_MODEL_READY, false)
-                                .putString(KEY_MOVE_SUGGESTION, suggestion)
-                                .apply()
-                            elixirOcr.recognize(bitmap) { candidate ->
-                                val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                    .putLong(KEY_OCR_AT, System.currentTimeMillis())
-                                if (candidate != null) {
-                                    edit.putInt(KEY_ELIXIR_CANDIDATE, candidate.value)
-                                        .putFloat(KEY_ELIXIR_CONFIDENCE, candidate.confidence)
-                                        .putBoolean(KEY_ELIXIR_FOUND, true)
-                                } else {
-                                    edit.putBoolean(KEY_ELIXIR_FOUND, false)
-                                }
-                                edit.apply()
-                                bitmap.recycle()
-                            }
-                        }
-                    }
-                    if (diagnostics != null) {
-                        frameCount += 1
-                        val editor = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                            .putLong(KEY_FRAME_COUNT, frameCount)
-                            .putLong(KEY_LAST_FRAME_AT, System.currentTimeMillis())
-                            .putInt(KEY_FRAME_WIDTH, diagnostics.width)
-                            .putInt(KEY_FRAME_HEIGHT, diagnostics.height)
-                            .putInt(KEY_AVG_RED, diagnostics.red)
-                            .putInt(KEY_AVG_GREEN, diagnostics.green)
-                            .putInt(KEY_AVG_BLUE, diagnostics.blue)
-                            .putInt(KEY_TOP_BRIGHTNESS, diagnostics.topBrightness)
-                            .putInt(KEY_MIDDLE_BRIGHTNESS, diagnostics.middleBrightness)
-                            .putInt(KEY_BOTTOM_BRIGHTNESS, diagnostics.bottomBrightness)
-                            .putInt(KEY_FRAME_SAMPLES, diagnostics.samples)
-                        diagnostics.regionBrightness.forEachIndexed { index, value ->
-                            editor.putInt(KEY_REGION_BRIGHTNESS_PREFIX + index, value)
-                        }
-                        editor.apply()
-                    }
-                } finally {
-                    image.close()
+            var image: android.media.Image? = null
+            try {
+                image = reader.acquireLatestImage()
+                if (image != null) {
+                    frameCount += 1
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putLong(KEY_FRAME_COUNT, frameCount)
+                        .putLong(KEY_LAST_FRAME_AT, System.currentTimeMillis())
+                        .putInt(KEY_FRAME_WIDTH, image.width)
+                        .putInt(KEY_FRAME_HEIGHT, image.height)
+                        .putInt(KEY_FRAME_SAMPLES, 0)
+                        .putBoolean(KEY_CAPTURE_ACTIVE, true)
+                        .apply()
                 }
+            } catch (error: Exception) {
+                Log.e(TAG, "Minimal frame capture failed", error)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_CAPTURE_ERROR, error.javaClass.simpleName + ": " + (error.message ?: "sem detalhes"))
+                    .putBoolean(KEY_CAPTURE_ACTIVE, false)
+                    .apply()
+            } finally {
+                try { image?.close() } catch (_: Exception) {}
             }
         }, handler)
-
         virtualDisplay = mediaProjection.createVirtualDisplay(
             "ArenaAI-Screen",
             width,
@@ -350,10 +237,6 @@ class ScreenCaptureService : Service() {
         if (isStopping) return
         isStopping = true
         removeElixirOverlay()
-        opponentActivityDetector.reset()
-        try { elixirOcr.close() } catch (_: Exception) {}
-        try { matchClockOcr.close() } catch (_: Exception) {}
-        try { handCardRecognizer.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null) } catch (_: Exception) {}
@@ -439,7 +322,6 @@ class ScreenCaptureService : Service() {
         const val KEY_ENEMY_ELIXIR_CONFIDENCE = "enemy_elixir_confidence"
         const val KEY_ENEMY_PLAYS_OBSERVED = "enemy_plays_observed"
         const val KEY_ENEMY_ELIXIR_AT = "enemy_elixir_at"
-        private const val MIN_CLOCK_CONFIDENCE = 0.80f
         const val KEY_HAND_CARDS = "hand_cards"
         const val KEY_HAND_CARDS_AT = "hand_cards_at"
         const val KEY_HAND_MODEL_READY = "hand_model_ready"
