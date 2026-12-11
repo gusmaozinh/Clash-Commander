@@ -117,6 +117,9 @@ class MainActivity : Activity() {
         val samples = prefs.getInt(ScreenCaptureService.KEY_FRAME_SAMPLES, 0)
         val regions = (0 until 9).map { i -> prefs.getInt(ScreenCaptureService.KEY_REGION_BRIGHTNESS_PREFIX + i, 0) }
         val lastFrame = prefs.getLong(ScreenCaptureService.KEY_LAST_FRAME_AT, 0L)
+        val hasElixirCandidate = prefs.getBoolean(ScreenCaptureService.KEY_ELIXIR_FOUND, false)
+        val elixirCandidate = prefs.getInt(ScreenCaptureService.KEY_ELIXIR_CANDIDATE, -1)
+        val elixirConfidence = prefs.getFloat(ScreenCaptureService.KEY_ELIXIR_CONFIDENCE, 0f)
         val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
 
         diagnostics.text = "Quadros recebidos: $frames\n" +
@@ -129,7 +132,7 @@ class MainActivity : Activity() {
             "${regions.subList(3, 6).joinToString("  ")}\n" +
             "${regions.takeLast(3).joinToString("  ")}\n" +
             "Último quadro há: ${ageSeconds}s\n\n" +
-            "As regiões mostram apenas brilho médio. Ainda não identificam cartas, tropas ou elixir."
+            "OCR é apenas um candidato na área inferior esquerda; precisa ser validado no jogo. Cartas e tropas ainda não são reconhecidas."
     }
 
     override fun onResume() {
