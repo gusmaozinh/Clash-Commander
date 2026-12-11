@@ -32,19 +32,9 @@ jobs:
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
-      - name: Preparar bibliotecas Sherpa
-        run: |
-          mkdir -p /tmp/sherpa app/src/main/jniLibs/arm64-v8a
-          curl -fL -o /tmp/sherpa.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.23/sherpa-onnx-v1.12.23-android.tar.bz2
-          tar -xjf /tmp/sherpa.tar.bz2 -C /tmp/sherpa
-          find /tmp/sherpa -type f -name '*.so' -exec cp {} app/src/main/jniLibs/arm64-v8a/ \;
-          ls -lh app/src/main/jniLibs/arm64-v8a/
+      # O reconhecimento de voz agora usa o serviço Android em pt-BR.
+      # Não é mais necessário baixar o modelo Sherpa em inglês nem suas bibliotecas nativas.
 
-      - name: Preparar modelos
-        run: |
-          chmod +x gradlew
-          bash scripts/bootstrap_sherpa_deps.sh
-        
       - name: Configurar chave Gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
