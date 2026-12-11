@@ -22,6 +22,7 @@ import android.os.IBinder
 import com.arenaai.clash.R
 import com.arenaai.clash.engine.BattleState
 import com.arenaai.clash.engine.CardCatalog
+import com.arenaai.clash.engine.EnemyElixirTracker
 import com.arenaai.clash.engine.Lane
 import com.arenaai.clash.engine.TacticalEngine
 
@@ -38,6 +39,7 @@ class ScreenCaptureService : Service() {
     private val matchClockOcr = MatchClockOcr()
     private val handCardRecognizer = HandCardRecognizer()
     private val tacticalEngine = TacticalEngine()
+    private val enemyElixirTracker = EnemyElixirTracker()
     private var lastOcrAt = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -91,6 +93,9 @@ class ScreenCaptureService : Service() {
     private fun startCapture() {
         val mediaProjection = projection ?: return
         handCardRecognizer.initialize(this)
+        // The estimate starts from the game's usual opening elixir. If capture begins
+        // mid-match, this is only a rough baseline until opponent plays are recognized.
+        enemyElixirTracker.startMatch()
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels.coerceAtLeast(1)
         val height = metrics.heightPixels.coerceAtLeast(1)
@@ -113,12 +118,23 @@ class ScreenCaptureService : Service() {
                             val clockBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
                             matchClockOcr.recognize(clockBitmap) { clock ->
                                 if (clock != null) {
-                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    val now = System.currentTimeMillis()
+                                    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                                    val edit = prefs.edit()
                                         .putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
                                         .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
                                         .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
-                                        .putLong(KEY_MATCH_CLOCK_AT, System.currentTimeMillis())
-                                        .apply()
+                                        .putLong(KEY_MATCH_CLOCK_AT, now)
+                                    // Clock-only regeneration is safe to show as a rough estimate.
+                                    // Never subtract elixir until an opponent card is positively identified.
+                                    if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
+                                        val estimate = enemyElixirTracker.current(clock.elapsedSeconds, now)
+                                        edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
+                                            .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
+                                            .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
+                                            .putLong(KEY_ENEMY_ELIXIR_AT, now)
+                                    }
+                                    edit.apply()
                                 }
                                 clockBitmap.recycle()
                             }
@@ -339,6 +355,11 @@ class ScreenCaptureService : Service() {
         const val KEY_MATCH_ELAPSED_SECONDS = "match_elapsed_seconds"
         const val KEY_MATCH_CLOCK_CONFIDENCE = "match_clock_confidence"
         const val KEY_MATCH_CLOCK_AT = "match_clock_at"
+        const val KEY_ENEMY_ELIXIR_ESTIMATE = "enemy_elixir_estimate"
+        const val KEY_ENEMY_ELIXIR_CONFIDENCE = "enemy_elixir_confidence"
+        const val KEY_ENEMY_PLAYS_OBSERVED = "enemy_plays_observed"
+        const val KEY_ENEMY_ELIXIR_AT = "enemy_elixir_at"
+        private const val MIN_CLOCK_CONFIDENCE = 0.80f
         const val KEY_HAND_CARDS = "hand_cards"
         const val KEY_HAND_CARDS_AT = "hand_cards_at"
         const val KEY_HAND_MODEL_READY = "hand_model_ready"
