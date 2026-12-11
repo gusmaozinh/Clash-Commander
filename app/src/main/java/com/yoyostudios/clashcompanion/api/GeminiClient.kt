@@ -50,7 +50,7 @@ object GeminiClient {
     private fun retryDelayMillis(responseBody: String, retryAfterHeader: String?): Long {
         retryAfterHeader?.toLongOrNull()?.let { return (it * 1000L).coerceAtLeast(1000L) }
 
-        val retryKey = listOf("\\"retryDelay\\"", "\\"quotaResetDelay\\"")
+        val retryKey = listOf("\"retryDelay\"", "\"quotaResetDelay\"")
             .firstOrNull { responseBody.contains(it) }
             ?: return 5 * 60 * 1000L
         val keyIndex = responseBody.indexOf(retryKey)
