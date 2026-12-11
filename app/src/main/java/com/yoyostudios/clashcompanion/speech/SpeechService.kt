@@ -417,10 +417,10 @@ class SpeechService : Service() {
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Voice Recognition",
+            "Reconhecimento de voz",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Clash Companion voice command recognition"
+            description = "Reconhecimento de comandos de voz do Clash Commander"
         }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(channel)
@@ -429,7 +429,7 @@ class SpeechService : Service() {
     private fun buildNotification(): Notification {
         return Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Clash Companion")
-            .setContentText("Voice recognition active")
+            .setContentText("Reconhecimento de voz ativo")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .build()
