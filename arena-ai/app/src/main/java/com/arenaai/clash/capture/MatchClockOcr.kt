@@ -18,7 +18,7 @@ class MatchClockOcr {
 
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
-    fun recognize(bitmap: Bitmap, onResult: (Candidate?) -> Unit) {
+    fun recognize(bitmap: Bitmap, onResult: (Candidate?, String) -> Unit) {
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
                 val candidates = result.textBlocks.flatMap { block ->
@@ -49,9 +49,9 @@ class MatchClockOcr {
                         listOfNotNull(lineCandidate) + elementCandidates
                     }
                 }
-                onResult(candidates.maxByOrNull { it.confidence })
+                onResult(candidates.maxByOrNull { it.confidence }, result.text.take(240))
             }
-            .addOnFailureListener { onResult(null) }
+            .addOnFailureListener { onResult(null, "OCR falhou: ${it.javaClass.simpleName}") }
     }
 
     fun close() = recognizer.close()
