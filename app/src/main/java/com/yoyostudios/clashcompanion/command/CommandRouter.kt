@@ -67,7 +67,7 @@ object CommandRouter {
     private var autopilotJob: Job? = null
 
     /** Autopilot decision interval in milliseconds */
-    private const val AUTOPILOT_INTERVAL_MS = 4000L
+    private const val AUTOPILOT_INTERVAL_MS = 8000L
 
     /** Commands that toggle autopilot ON */
     private val AUTOPILOT_ON_COMMANDS = setOf(
@@ -628,6 +628,17 @@ No markdown, no extra keys, no invented cards or zones."""
                     withContext(Dispatchers.Main) {
                         overlay?.updateStatus("AUTO: aguardando a ação anterior terminar...")
                     }
+                    continue
+                }
+
+                // Respect Gemini's 429 cooldown; do not send another request while quota is blocked.
+                val cooldownMs = GeminiClient.rateLimitRemainingMs()
+                if (cooldownMs > 0L) {
+                    val waitSeconds = (cooldownMs + 999L) / 1000L
+                    withContext(Dispatchers.Main) {
+                        overlay?.updateStatus("AUTO: limite Gemini. Aguardando ${waitSeconds}s...")
+                    }
+                    delay(cooldownMs.coerceAtMost(60_000L))
                     continue
                 }
                 val hand = HandDetector.currentHand
