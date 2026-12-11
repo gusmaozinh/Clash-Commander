@@ -20,6 +20,10 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import com.arenaai.clash.R
+import com.arenaai.clash.engine.BattleState
+import com.arenaai.clash.engine.CardCatalog
+import com.arenaai.clash.engine.Lane
+import com.arenaai.clash.engine.TacticalEngine
 
 class ScreenCaptureService : Service() {
     private var projection: MediaProjection? = null
@@ -31,6 +35,7 @@ class ScreenCaptureService : Service() {
     private val frameAnalyzer = FrameAnalyzer()
     private val elixirOcr = ElixirOcr()
     private val handCardRecognizer = HandCardRecognizer()
+    private val tacticalEngine = TacticalEngine()
     private var lastOcrAt = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -107,10 +112,35 @@ class ScreenCaptureService : Service() {
                                 val readableName = candidate.name.replace("-", " ").replaceFirstChar { it.uppercase() }
                                 "${candidate.slot + 1}: $readableName (${(candidate.confidence * 100).toInt()}%)"
                             }
-                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                            val availableCards = handCandidates.mapNotNull { CardCatalog.find(it.name) }
+                            val knownElixir = prefs.getInt(KEY_ELIXIR_CANDIDATE, -1)
+                            val elixirConfidence = prefs.getFloat(KEY_ELIXIR_CONFIDENCE, 0f)
+                            val hasReliableElixir = prefs.getBoolean(KEY_ELIXIR_FOUND, false) &&
+                                knownElixir in 0..10 && elixirConfidence >= 0.75f
+                            val suggestion = if (hasReliableElixir && availableCards.isNotEmpty()) {
+                                val move = tacticalEngine.chooseMove(
+                                    BattleState(
+                                        ownElixir = knownElixir,
+                                        ownTowerHealthLeft = 1,
+                                        ownTowerHealthRight = 1,
+                                        enemyTowerHealthLeft = 1,
+                                        enemyTowerHealthRight = 1,
+                                        threats = emptyList(),
+                                        availableCards = availableCards.distinctBy { it.id }.take(4),
+                                        secondsRemaining = 180
+                                    )
+                                )
+                                if (move.card == null) "Aguardar: ${move.reason}"
+                                else "Sugestão: ${move.card.name} na ${if (move.lane == Lane.LEFT) "esquerda" else "direita"} — ${move.reason}"
+                            } else {
+                                "Aguardando leitura confiável de elixir e cartas conhecidas."
+                            }
+                            prefs.edit()
                                 .putString(KEY_HAND_CARDS, handText)
                                 .putLong(KEY_HAND_CARDS_AT, System.currentTimeMillis())
                                 .putBoolean(KEY_HAND_MODEL_READY, handCardRecognizer.isReady)
+                                .putString(KEY_MOVE_SUGGESTION, suggestion)
                                 .apply()
                             elixirOcr.recognize(bitmap) { candidate ->
                                 val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -285,6 +315,7 @@ class ScreenCaptureService : Service() {
         const val KEY_HAND_CARDS = "hand_cards"
         const val KEY_HAND_CARDS_AT = "hand_cards_at"
         const val KEY_HAND_MODEL_READY = "hand_model_ready"
+        const val KEY_MOVE_SUGGESTION = "move_suggestion"
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
