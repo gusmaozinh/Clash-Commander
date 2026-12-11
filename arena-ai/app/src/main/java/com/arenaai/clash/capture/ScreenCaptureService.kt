@@ -7,6 +7,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -27,6 +29,8 @@ class ScreenCaptureService : Service() {
     private var frameCount = 0L
     private var isStopping = false
     private val frameAnalyzer = FrameAnalyzer()
+    private val elixirOcr = ElixirOcr()
+    private var lastOcrAt = 0L
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -91,6 +95,26 @@ class ScreenCaptureService : Service() {
             if (image != null) {
                 try {
                     val diagnostics = frameAnalyzer.analyze(image)
+                    val now = System.currentTimeMillis()
+                    if (now - lastOcrAt >= 900L) {
+                        lastOcrAt = now
+                        val bitmap = imageToBitmap(image)
+                        if (bitmap != null) {
+                            elixirOcr.recognize(bitmap) { candidate ->
+                                val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putLong(KEY_OCR_AT, System.currentTimeMillis())
+                                if (candidate != null) {
+                                    edit.putInt(KEY_ELIXIR_CANDIDATE, candidate.value)
+                                        .putFloat(KEY_ELIXIR_CONFIDENCE, candidate.confidence)
+                                        .putBoolean(KEY_ELIXIR_FOUND, true)
+                                } else {
+                                    edit.putBoolean(KEY_ELIXIR_FOUND, false)
+                                }
+                                edit.apply()
+                                bitmap.recycle()
+                            }
+                        }
+                    }
                     if (diagnostics != null) {
                         frameCount += 1
                         val editor = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -131,6 +155,37 @@ class ScreenCaptureService : Service() {
             .putBoolean(KEY_CAPTURE_ACTIVE, true)
             .putLong(KEY_FRAME_COUNT, 0L)
             .apply()
+    }
+
+    private fun imageToBitmap(image: android.media.Image): Bitmap? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val width = image.width
+        val height = image.height
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        if (width <= 0 || height <= 0 || pixelStride < 4) return null
+        val source = plane.buffer
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val row = y * rowStride
+            for (x in 0 until width) {
+                val index = row + x * pixelStride
+                if (index + 3 >= source.limit()) continue
+                val r = source.get(index).toInt() and 0xFF
+                val g = source.get(index + 1).toInt() and 0xFF
+                val b = source.get(index + 2).toInt() and 0xFF
+                val a = source.get(index + 3).toInt() and 0xFF
+                pixels[y * width + x] = Color.argb(a, r, g, b)
+            }
+        }
+        val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        full.setPixels(pixels, 0, width, 0, 0, width, height)
+        val maxDimension = 960
+        val scale = minOf(1f, maxDimension.toFloat() / maxOf(width, height))
+        if (scale >= 1f) return full
+        val scaled = Bitmap.createScaledBitmap(full, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
+        full.recycle()
+        return scaled
     }
 
     private fun stopCapture() {
@@ -207,6 +262,10 @@ class ScreenCaptureService : Service() {
         const val KEY_BOTTOM_BRIGHTNESS = "bottom_brightness"
         const val KEY_FRAME_SAMPLES = "frame_samples"
         const val KEY_REGION_BRIGHTNESS_PREFIX = "region_brightness_"
+        const val KEY_ELIXIR_FOUND = "elixir_candidate_found"
+        const val KEY_ELIXIR_CANDIDATE = "elixir_candidate"
+        const val KEY_ELIXIR_CONFIDENCE = "elixir_confidence"
+        const val KEY_OCR_AT = "elixir_ocr_at"
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
