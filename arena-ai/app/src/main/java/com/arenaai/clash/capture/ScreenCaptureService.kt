@@ -93,7 +93,7 @@ class ScreenCaptureService : Service() {
                     val diagnostics = frameAnalyzer.analyze(image)
                     if (diagnostics != null) {
                         frameCount += 1
-                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        val editor = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                             .putLong(KEY_FRAME_COUNT, frameCount)
                             .putLong(KEY_LAST_FRAME_AT, System.currentTimeMillis())
                             .putInt(KEY_FRAME_WIDTH, diagnostics.width)
@@ -105,7 +105,10 @@ class ScreenCaptureService : Service() {
                             .putInt(KEY_MIDDLE_BRIGHTNESS, diagnostics.middleBrightness)
                             .putInt(KEY_BOTTOM_BRIGHTNESS, diagnostics.bottomBrightness)
                             .putInt(KEY_FRAME_SAMPLES, diagnostics.samples)
-                            .apply()
+                        diagnostics.regionBrightness.forEachIndexed { index, value ->
+                            editor.putInt(KEY_REGION_BRIGHTNESS_PREFIX + index, value)
+                        }
+                        editor.apply()
                     }
                 } finally {
                     image.close()
@@ -203,6 +206,7 @@ class ScreenCaptureService : Service() {
         const val KEY_MIDDLE_BRIGHTNESS = "middle_brightness"
         const val KEY_BOTTOM_BRIGHTNESS = "bottom_brightness"
         const val KEY_FRAME_SAMPLES = "frame_samples"
+        const val KEY_REGION_BRIGHTNESS_PREFIX = "region_brightness_"
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
