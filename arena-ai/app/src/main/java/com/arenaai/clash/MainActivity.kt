@@ -123,7 +123,7 @@ class MainActivity : Activity() {
         val elixirConfidence = prefs.getFloat(ScreenCaptureService.KEY_ELIXIR_CONFIDENCE, 0f)
         val handCards = prefs.getString(ScreenCaptureService.KEY_HAND_CARDS, "").orEmpty()
         val handModelReady = prefs.getBoolean(ScreenCaptureService.KEY_HAND_MODEL_READY, false)
-        val moveSuggestion = prefs.getString(ScreenCaptureService.KEY_MOVE_SUGGESTION, "Ainda sem sugestão tática.").orEmpty()
+        val moveSuggestion = prefs.getString(ScreenCaptureService.KEY_MOVE_SUGGESTION, "Ainda sem sugestão tática.").orEmpty()\n        val opponentActivity = prefs.getString(ScreenCaptureService.KEY_OPPONENT_ACTIVITY, "Nenhuma atividade visual detectada ainda.").orEmpty()
         val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
 
         diagnostics.text = "Quadros recebidos: $frames\n" +
