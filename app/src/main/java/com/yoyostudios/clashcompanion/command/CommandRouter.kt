@@ -615,7 +615,7 @@ No markdown, no extra keys, no invented cards or zones."""
             return
         }
         isAutopilot = true
-        overlay?.updateStatus("PILOTO AUTOMÁTICO: a IA está jogando!")
+        overlay?.updateStatus("AUTO: iniciando análise da partida...")
         overlay?.setAutopilotActive(true)
         Log.i(TAG, "CMD: Autopilot STARTED")
 
@@ -623,10 +623,32 @@ No markdown, no extra keys, no invented cards or zones."""
             while (isActive) {
                 delay(AUTOPILOT_INTERVAL_MS)
 
-                // Skip if busy (another command executing) or hand not ready
-                if (isBusy) continue
+                // Expose each stage so the user can see why the autopilot is waiting.
+                if (isBusy) {
+                    withContext(Dispatchers.Main) {
+                        overlay?.updateStatus("AUTO: aguardando a ação anterior terminar...")
+                    }
+                    continue
+                }
                 val hand = HandDetector.currentHand
-                if (hand.filterKeys { it < 4 }.isEmpty()) continue
+                val playableHand = hand.filterKeys { it in 0..3 }
+                if (playableHand.isEmpty()) {
+                    val scanState = when {
+                        !HandDetector.isScanning -> "leitura de cartas não está ativa"
+                        !HandDetector.isCalibrated -> "modelo de reconhecimento não carregado"
+                        else -> "não reconheci as 4 cartas da mão"
+                    }
+                    withContext(Dispatchers.Main) {
+                        overlay?.updateStatus("AUTO: aguardando cartas — $scanState")
+                    }
+                    Log.w(TAG, "CMD: Autopilot waiting for hand; scanning=${HandDetector.isScanning}, calibrated=${HandDetector.isCalibrated}, hand=${hand}")
+                    continue
+                }
+
+                val handSummary = (0..3).map { hand[it] ?: "?" }.joinToString(" | ")
+                withContext(Dispatchers.Main) {
+                    overlay?.updateStatus("AUTO: cartas detectadas ($handSummary); analisando...")
+                }
 
                 // Call Gemini for decision
                 try {
@@ -712,7 +734,11 @@ No markdown, no extra keys, no invented cards or zones."""
                         )
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "CMD: AUTOPILOT error: ${e.message}")
+                    val errorText = e.message?.take(70) ?: e.javaClass.simpleName
+                    Log.e(TAG, "CMD: AUTOPILOT error: $errorText", e)
+                    withContext(Dispatchers.Main) {
+                        overlay?.updateStatus("AUTO: erro na análise — $errorText")
+                    }
                     isBusy = false
                 }
             }
