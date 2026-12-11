@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.util.Log
 import com.arenaai.clash.R
 import com.arenaai.clash.engine.BattleState
 import com.arenaai.clash.engine.CardCatalog
@@ -81,19 +82,25 @@ class ScreenCaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        createNotificationChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
-
         try {
+            createNotificationChannel()
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, resultData)
+            projection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
             startCapture()
-        } catch (_: Exception) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_CAPTURE_ERROR).apply()
+        } catch (error: Exception) {
+            Log.e(TAG, "Screen capture could not start", error)
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_CAPTURE_ERROR, error.javaClass.simpleName + ": " + (error.message ?: "sem detalhes"))
+                .putBoolean(KEY_CAPTURE_ACTIVE, false)
+                .apply()
             stopCapture()
             stopSelf()
         }
@@ -240,7 +247,6 @@ class ScreenCaptureService : Service() {
             }
         }, handler)
 
-        mediaProjection.registerCallback(projectionCallback, handler)
         virtualDisplay = mediaProjection.createVirtualDisplay(
             "ArenaAI-Screen",
             width,
@@ -407,6 +413,8 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "capture_result_data"
         const val PREFS = "arena_capture"
         const val KEY_CAPTURE_ACTIVE = "capture_active"
+        const val KEY_CAPTURE_ERROR = "capture_error"
+        private const val TAG = "ArenaCaptureService"
         const val KEY_FRAME_COUNT = "frame_count"
         const val KEY_LAST_FRAME_AT = "last_frame_at"
         const val KEY_FRAME_WIDTH = "frame_width"
