@@ -7,18 +7,18 @@ import org.junit.Test
 class EnemyElixirTrackerTest {
 
     @Test
-    fun regeneratesOneElixirPerSingleElixirInterval() {
+    fun regeneratesFromElapsedMatchClock() {
         val tracker = EnemyElixirTracker()
         tracker.startMatch(now = 1_000L)
 
-        val estimate = tracker.current(matchElapsedSeconds = 4, now = 3_800L)
+        val estimate = tracker.current(matchElapsedSeconds = 4, now = 99_000L)
 
-        assertEquals(6.0, estimate.amount, 0.001)
+        assertEquals(5.0 + 4_000.0 / 2_800.0, estimate.amount, 0.001)
         assertEquals(0, estimate.observedPlays)
     }
 
     @Test
-    fun subtractsCostOnlyWhenOpponentPlayIsRecorded() {
+    fun subtractsCostAfterRegenerationSincePreviousMatchClock() {
         val tracker = EnemyElixirTracker()
         tracker.startMatch(now = 1_000L)
 
@@ -28,20 +28,42 @@ class EnemyElixirTrackerTest {
             now = 6_600L
         )
 
-        // Two elixir regenerated, then the four-elixir card is deducted.
-        assertEquals(3.0, estimate.amount, 0.001)
+        assertEquals(3.5, estimate.amount, 0.001)
         assertEquals(1, estimate.observedPlays)
     }
 
     @Test
     fun appliesDoubleElixirRateAfterTwoMinutes() {
         val tracker = EnemyElixirTracker()
-        tracker.startMatch(now = 110_000L)
+        tracker.startMatch(now = 0L)
+        tracker.current(matchElapsedSeconds = 110, now = 110_000L)
 
         val estimate = tracker.current(matchElapsedSeconds = 121, now = 121_000L)
 
-        val expected = 5.0 + (10_000.0 / 2_800.0) + (1_000.0 / 1_400.0)
+        val expected = 5.0 + (120_000.0 / 2_800.0) + (1_000.0 / 1_400.0)
         assertEquals(expected, estimate.amount, 0.001)
+    }
+
+    @Test
+    fun repeatedMatchClockReadingDoesNotRegenerateAgain() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+
+        val first = tracker.current(matchElapsedSeconds = 10, now = 10_000L)
+        val repeated = tracker.current(matchElapsedSeconds = 10, now = 80_000L)
+
+        assertEquals(first.amount, repeated.amount, 0.001)
+    }
+
+    @Test
+    fun regressingMatchClockDoesNotGrantOrRemoveElixir() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+
+        val first = tracker.current(matchElapsedSeconds = 20, now = 20_000L)
+        val regressed = tracker.current(matchElapsedSeconds = 15, now = 90_000L)
+
+        assertEquals(first.amount, regressed.amount, 0.001)
     }
 
     @Test
