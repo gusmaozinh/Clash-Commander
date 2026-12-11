@@ -43,9 +43,9 @@ class MainActivity : Activity() {
         ))
         root.addView(Space(this).apply { minimumHeight = 22 })
 
-        root.addView(label("ETAPA ATUAL: TESTE DA CAPTURA", 17f, Color.WHITE, true))
+        root.addView(label("ETAPA ATUAL: RECONHECIMENTO DAS CARTAS", 17f, Color.WHITE, true))
         root.addView(label(
-            "A captura recebe os quadros e testa OCR local para encontrar um possível número de elixir. Cartas, tropas e jogadas automáticas ainda estão pendentes.",
+            "A captura testa OCR do elixir e o modelo local para reconhecer as quatro cartas da mão. O resultado das cartas ainda precisa ser validado no jogo; tropas e jogadas automáticas continuam pendentes.",
             14f, Color.rgb(210, 218, 230)
         ))
         root.addView(Space(this).apply { minimumHeight = 18 })
@@ -83,8 +83,9 @@ class MainActivity : Activity() {
         root.addView(Space(this).apply { minimumHeight = 18 })
         root.addView(label("PRÓXIMAS ETAPAS", 17f, Color.WHITE, true))
         root.addView(label("1. Validar captura e leitura dos quadros", 14f, Color.rgb(95, 220, 160)))
-        root.addView(label("2. Reconhecer cartas, tropas e elixir: pendente", 14f, Color.LTGRAY))
-        root.addView(label("3. Decidir e controlar jogadas: pendente", 14f, Color.LTGRAY))
+        root.addView(label("2. Testar reconhecimento automático das quatro cartas", 14f, Color.rgb(95, 220, 160)))
+        root.addView(label("3. Reconhecer tropas e estado da arena: pendente", 14f, Color.LTGRAY))
+        root.addView(label("4. Decidir e controlar jogadas: pendente", 14f, Color.LTGRAY))
 
         setContentView(ScrollView(this).apply { addView(root) })
         refreshDiagnostics()
@@ -120,6 +121,8 @@ class MainActivity : Activity() {
         val hasElixirCandidate = prefs.getBoolean(ScreenCaptureService.KEY_ELIXIR_FOUND, false)
         val elixirCandidate = prefs.getInt(ScreenCaptureService.KEY_ELIXIR_CANDIDATE, -1)
         val elixirConfidence = prefs.getFloat(ScreenCaptureService.KEY_ELIXIR_CONFIDENCE, 0f)
+        val handCards = prefs.getString(ScreenCaptureService.KEY_HAND_CARDS, "").orEmpty()
+        val handModelReady = prefs.getBoolean(ScreenCaptureService.KEY_HAND_MODEL_READY, false)
         val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
 
         diagnostics.text = "Quadros recebidos: $frames\n" +
@@ -133,7 +136,9 @@ class MainActivity : Activity() {
             "${regions.takeLast(3).joinToString("  ")}\n" +
             "Último quadro há: ${ageSeconds}s\n\n" +
             "OCR (candidato de elixir): ${if (hasElixirCandidate) "$elixirCandidate (confiança ${(elixirConfidence * 100).toInt()}%)" else "não identificado"}\\n" +
-            "OCR é apenas um candidato na área inferior esquerda; precisa ser validado no jogo. Cartas e tropas ainda não são reconhecidas."
+            "Cartas reconhecidas (modelo local): ${if (handCards.isBlank()) "não identificadas" else handCards}\\n" +
+            "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\\n" +
+            "A identificação é experimental e precisa ser validada em partidas reais. Tropas e jogadas automáticas ainda estão pendentes."
     }
 
     override fun onResume() {
