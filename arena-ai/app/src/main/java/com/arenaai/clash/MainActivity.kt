@@ -115,6 +115,7 @@ class MainActivity : Activity() {
         val middle = prefs.getInt(ScreenCaptureService.KEY_MIDDLE_BRIGHTNESS, 0)
         val bottom = prefs.getInt(ScreenCaptureService.KEY_BOTTOM_BRIGHTNESS, 0)
         val samples = prefs.getInt(ScreenCaptureService.KEY_FRAME_SAMPLES, 0)
+        val regions = (0 until 9).map { i -> prefs.getInt(ScreenCaptureService.KEY_REGION_BRIGHTNESS_PREFIX + i, 0) }
         val lastFrame = prefs.getLong(ScreenCaptureService.KEY_LAST_FRAME_AT, 0L)
         val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
 
@@ -123,8 +124,12 @@ class MainActivity : Activity() {
             "Média RGB: $red, $green, $blue\n" +
             "Brilho (alto / meio / baixo): $top / $middle / $bottom\n" +
             "Amostras analisadas: $samples\n" +
+            "Brilho por região (3 × 3, de cima para baixo):\n" +
+            "${regions.take(3).joinToString("  ")}\n" +
+            "${regions.subList(3, 6).joinToString("  ")}\n" +
+            "${regions.takeLast(3).joinToString("  ")}\n" +
             "Último quadro há: ${ageSeconds}s\n\n" +
-            "Isto confirma apenas a chegada de imagens. Ainda não identifica elementos do Clash Royale."
+            "As regiões mostram apenas brilho médio. Ainda não identificam cartas, tropas ou elixir."
     }
 
     override fun onResume() {
