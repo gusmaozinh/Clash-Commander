@@ -45,7 +45,7 @@ class MainActivity : Activity() {
 
         root.addView(label("ETAPA ATUAL: TESTE DA CAPTURA", 17f, Color.WHITE, true))
         root.addView(label(
-            "A captura recebe os quadros da tela. Esta versão ainda NÃO reconhece cartas, tropas ou elixir e NÃO faz jogadas.",
+            "A captura recebe os quadros e testa OCR local para encontrar um possível número de elixir. Cartas, tropas e jogadas automáticas ainda estão pendentes.",
             14f, Color.rgb(210, 218, 230)
         ))
         root.addView(Space(this).apply { minimumHeight = 18 })
