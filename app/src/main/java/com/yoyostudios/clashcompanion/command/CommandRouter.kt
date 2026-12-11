@@ -430,9 +430,11 @@ object CommandRouter {
         }
 
         val hand = HandDetector.currentHand
-        val handCards = (0..3).mapNotNull { hand[it] }.joinToString(", ")
+        val handCards = (0..3).mapNotNull { slot ->
+            hand[slot]?.let { "slot ${slot + 1}: $it" }
+        }.joinToString(" | ")
         val handSection = if (handCards.isNotBlank()) {
-            "CURRENT HAND (cards available to play RIGHT NOW): $handCards"
+            "CURRENT HAND (authoritative live detection, left to right): $handCards"
         } else {
             "CURRENT HAND: Unknown (hand detection not ready)"
         }
@@ -475,6 +477,15 @@ ELIXIR DISCIPLINE:
 - Do not start a heavy push blindly at the bridge.
 - Do not spend your likely key defensive answer unless the visible threat requires it.
 - If the hand has no safe play, return wait and reassess next cycle.
+
+SPELL SAFETY — STRICT RULES:
+- Never play Arrows, Fireball, Poison, Lightning, Rocket, or another spell on an empty area.
+- Use a spell ONLY when the screenshot clearly shows a valuable enemy target in the chosen area.
+- Arrows require a clearly visible swarm or multiple valuable enemy units; never cast Arrows merely to cycle.
+- Fireball and other damage spells require a clearly visible high-value hit (multiple units, or a troop plus a tower when the placement is justified).
+- If the screenshot is unclear, the target is not visible, or the zone would only be a guess, return wait.
+- Never use center as a default spell target. The zone must match the actual visible target area.
+- A spell hitting nothing is a serious mistake; prefer waiting over an uncertain spell.
 
 DEFENSE:
 - Use ARENA STATE and the screenshot to identify the most urgent visible enemy threat.
