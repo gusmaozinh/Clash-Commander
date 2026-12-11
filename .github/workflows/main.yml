@@ -1,4 +1,5 @@
 name: Build Clash Commander
+# Rebuild requested after autopilot hand-recognition fix.
 
 on:
   workflow_dispatch:
