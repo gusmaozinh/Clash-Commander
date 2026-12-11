@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -14,6 +15,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.os.Looper
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
@@ -42,7 +45,9 @@ class ScreenCaptureService : Service() {
     private val enemyElixirTracker = EnemyElixirTracker()
     private var lastOcrAt = 0L
     private var lastFrameAnalysisAt = 0L
-    private var overlayView: TextView? = null
+    private var overlayView: LinearLayout? = null
+    private var overlayProgress: ProgressBar? = null
+    private var overlayAmount: TextView? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -217,17 +222,55 @@ class ScreenCaptureService : Service() {
         mainHandler.post {
             if (overlayView != null || !Settings.canDrawOverlays(this)) return@post
             try {
-                val view = TextView(this).apply {
-                    text = "ELIXIR RIVAL\nLendo partida..."
-                    textSize = 16f
+                val density = resources.displayMetrics.density
+                fun dp(value: Int) = (value * density).toInt()
+
+                val title = TextView(this).apply {
+                    text = "ELIXIR RIVAL"
+                    textSize = 13f
                     setTextColor(Color.WHITE)
                     gravity = Gravity.CENTER
-                    setPadding(18, 12, 18, 12)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+                val progress = ProgressBar(
+                    this,
+                    null,
+                    android.R.attr.progressBarStyleHorizontal
+                ).apply {
+                    max = 1000
+                    progress = 0
+                    progressTintList = ColorStateList.valueOf(Color.rgb(190, 65, 235))
+                    progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(75, 55, 88))
+                }
+                val amount = TextView(this).apply {
+                    text = "-- / 10"
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(9), 0, 0, 0)
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                }
+                val barRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(progress, LinearLayout.LayoutParams(0, dp(13), 1f))
+                    addView(amount, LinearLayout.LayoutParams(dp(62), dp(28)))
+                }
+                val panel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
                     background = GradientDrawable().apply {
-                        setColor(Color.argb(225, 18, 30, 48))
-                        cornerRadius = 22f
-                        setStroke(2, Color.rgb(95, 190, 255))
+                        setColor(Color.argb(235, 18, 24, 42))
+                        cornerRadius = dp(13).toFloat()
+                        setStroke(dp(1), Color.rgb(190, 65, 235))
                     }
+                    addView(title, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(22)
+                    ))
+                    addView(barRow, LinearLayout.LayoutParams(
+                        dp(205), dp(32)
+                    ))
                 }
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -241,16 +284,27 @@ class ScreenCaptureService : Service() {
                     y = 190
                 }
                 val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-                manager.addView(view, params)
+                manager.addView(panel, params)
                 windowManager = manager
-                overlayView = view
-            } catch (_: Exception) { overlayView = null }
+                overlayView = panel
+                overlayProgress = progress
+                overlayAmount = amount
+            } catch (error: Exception) {
+                Log.e(TAG, "Could not show elixir overlay", error)
+                overlayView = null
+                overlayProgress = null
+                overlayAmount = null
+            }
         }
     }
 
     private fun updateElixirOverlay(amount: Float) {
         mainHandler.post {
-            overlayView?.text = "ELIXIR RIVAL\n" + String.format(java.util.Locale.US, "%.1f", amount.coerceIn(0f, 10f)) + " / 10\nEstimativa"
+            val safeAmount = amount.coerceIn(0f, 10f)
+            overlayProgress?.progress = (safeAmount * 100f).toInt()
+            overlayAmount?.text = String.format(
+                java.util.Locale.US, "%.1f / 10", safeAmount
+            )
         }
     }
 
@@ -258,6 +312,8 @@ class ScreenCaptureService : Service() {
         mainHandler.post {
             try { overlayView?.let { windowManager?.removeView(it) } } catch (_: Exception) {}
             overlayView = null
+            overlayProgress = null
+            overlayAmount = null
             windowManager = null
         }
     }
