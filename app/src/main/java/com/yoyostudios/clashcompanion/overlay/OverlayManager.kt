@@ -315,8 +315,8 @@ class OverlayManager(private val context: Context) {
             message.startsWith("SMART:") || message.startsWith("AUTO:") -> COLOR_SMART
             message.startsWith("TARGET:") -> COLOR_TARGET
             message.startsWith("RULE") -> COLOR_RULE
-            message.startsWith("AUTOPILOT") -> COLOR_AUTOPILOT
-            message.startsWith("ERROR") || message.startsWith("Not in hand") -> COLOR_ERROR
+            message.startsWith("AUTOPILOT") || message.startsWith("PILOTO AUTOMÁTICO") -> COLOR_AUTOPILOT
+            message.startsWith("ERROR") || message.startsWith("ERRO:") || message.startsWith("Not in hand") || message.startsWith("Carta fora da mão") -> COLOR_ERROR
             else -> Color.WHITE
         }
         statusText?.setTextColor(color)
