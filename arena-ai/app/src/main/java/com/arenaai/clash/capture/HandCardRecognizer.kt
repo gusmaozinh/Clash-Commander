@@ -72,11 +72,26 @@ class HandCardRecognizer {
 
                 val planeSize = INPUT_SIZE * INPUT_SIZE
                 val values = FloatArray(planeSize * 3)
+                var brightnessSum = 0f
                 for (i in pixels.indices) {
                     val pixel = pixels[i]
-                    values[i] = ((pixel shr 16) and 0xFF) / 255f
-                    values[planeSize + i] = ((pixel shr 8) and 0xFF) / 255f
-                    values[planeSize * 2 + i] = (pixel and 0xFF) / 255f
+                    val red = ((pixel shr 16) and 0xFF) / 255f
+                    val green = ((pixel shr 8) and 0xFF) / 255f
+                    val blue = (pixel and 0xFF) / 255f
+                    values[i] = red
+                    values[planeSize + i] = green
+                    values[planeSize * 2 + i] = blue
+                    brightnessSum += (red + green + blue) / 3f
+                }
+                // Match the original classifier's brightness normalization.
+                val meanBrightness = brightnessSum / planeSize
+                if (meanBrightness > 0.01f) {
+                    val brightnessScale = TARGET_BRIGHTNESS / meanBrightness
+                    if (brightnessScale > 1.1f || brightnessScale < 0.9f) {
+                        for (i in values.indices) {
+                            values[i] = (values[i] * brightnessScale).coerceIn(0f, 1f)
+                        }
+                    }
                 }
                 val tensor = Tensor.fromBlob(
                     values,
@@ -135,5 +150,6 @@ class HandCardRecognizer {
         private const val CLASSES_ASSET = "card_classes.json"
         private const val INPUT_SIZE = 224
         private const val MIN_CONFIDENCE = 0.05f
+        private const val TARGET_BRIGHTNESS = 0.45f
     }
 }
