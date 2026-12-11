@@ -108,7 +108,7 @@ class EnemyElixirTracker(
             unmatchedMs.toDouble() / fallbackPeriod
         amount = (amount + regenerated).coerceAtMost(10.0)
         lastUpdateAt = now
-        lastMatchElapsedSeconds = maxOf(previousMatchTime, safeMatchTime)
+        lastMatchElapsedSeconds = maxOf(lastMatchElapsedSeconds, safeMatchTime)
     }
 
     private fun snapshot(now: Long) = Estimate(
