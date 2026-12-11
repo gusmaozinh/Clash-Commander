@@ -85,25 +85,16 @@ class EnemyElixirTracker(
             return
         }
 
-        // Split regeneration at the 2x and 3x boundaries so a delayed frame
-        // cannot apply the new rate to the entire preceding interval.
-        val previousMatchTime = lastMatchElapsedSeconds
-        val matchDelta = (safeMatchTime - previousMatchTime).coerceAtLeast(0)
-        val fromMs = (elapsedMs - matchDelta * 1_000L).coerceAtLeast(0L)
-        val singlePart = (120 - previousMatchTime).coerceAtLeast(0).coerceAtMost(matchDelta)
-        val doublePart = (240 - maxOf(previousMatchTime, 120)).coerceAtLeast(0)
-            .coerceAtMost((matchDelta - singlePart).coerceAtLeast(0))
-        val triplePart = (matchDelta - singlePart - doublePart).coerceAtLeast(0)
+        // Estimate the match-clock interval covered by this frame and split it
+        // at the 2x (120s) and 3x (240s) boundaries.
+        val intervalEnd = safeMatchTime * 1_000L
+        val intervalStart = intervalEnd - elapsedMs
+        fun overlap(start: Long, end: Long): Long =
+            (minOf(intervalEnd, end) - maxOf(intervalStart, start)).coerceAtLeast(0L)
 
-        val singleMs = fromMs + singlePart * 1_000L
-        val doubleMs = doublePart * 1_000L
-        val tripleMs = triplePart * 1_000L
-        val regenerated = singleMs.toDouble() / singleElixirMs +
-            doubleMs.toDouble() / doubleElixirMs +
-            tripleMs.toDouble() / tripleElixirMs
-
-        // If elapsed wall time and match clock differ, use the observed wall time
-        // at the current phase as a conservative fallback for the unmatched tail.
+        val singleMs = overlap(Long.MIN_VALUE, 120_000L)
+        val doubleMs = overlap(120_000L, 240_000L)
+        val tripleMs = overlap(240_000L, Long.MAX_VALUE)
         val accountedMs = singleMs + doubleMs + tripleMs
         val unmatchedMs = (elapsedMs - accountedMs).coerceAtLeast(0L)
         val fallbackPeriod = when {
@@ -111,7 +102,11 @@ class EnemyElixirTracker(
             safeMatchTime >= 120 -> doubleElixirMs
             else -> singleElixirMs
         }
-        amount = (amount + regenerated + unmatchedMs.toDouble() / fallbackPeriod).coerceAtMost(10.0)
+        val regenerated = singleMs.toDouble() / singleElixirMs +
+            doubleMs.toDouble() / doubleElixirMs +
+            tripleMs.toDouble() / tripleElixirMs +
+            unmatchedMs.toDouble() / fallbackPeriod
+        amount = (amount + regenerated).coerceAtMost(10.0)
         lastUpdateAt = now
         lastMatchElapsedSeconds = maxOf(previousMatchTime, safeMatchTime)
     }
