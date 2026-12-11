@@ -90,7 +90,7 @@ fun MainScreen(activity: MainActivity) {
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Play Clash Royale With Your Voice",
+                text = "Jogue Clash Royale com sua voz",
                 style = CrTypography.bodyMedium,
                 color = CrColors.TextSecondary,
                 textAlign = TextAlign.Center
@@ -130,7 +130,7 @@ fun MainScreen(activity: MainActivity) {
                         if (deck.isNotEmpty()) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_check_filled),
-                                contentDescription = "Done",
+                                contentDescription = "Concluído",
                                 tint = Color.Unspecified,
                                 modifier = Modifier.size(26.dp)
                             )
@@ -139,13 +139,13 @@ fun MainScreen(activity: MainActivity) {
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Text(
-                            text = "Share Deck from Clash Royale",
+                            text = "Importar deck do Clash Royale",
                             style = CrTypography.titleMedium,
                             color = CrColors.TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = if (deck.isNotEmpty()) "LOADED" else "OPEN CR",
+                            text = if (deck.isNotEmpty()) "CARREGADO" else "ABRIR JOGO",
                             style = CrTypography.labelLarge,
                             color = if (deck.isNotEmpty()) CrColors.Green else CrColors.TextGold,
                             fontSize = 12.sp
@@ -154,35 +154,35 @@ fun MainScreen(activity: MainActivity) {
                     ChecklistDivider()
                     ChecklistRow(
                         step = 2,
-                        name = "Screen Overlay",
+                        name = "Sobreposição na tela",
                         ready = overlayOk,
                         onClick = { activity.requestOverlayPermission() }
                     )
                     ChecklistDivider()
                     ChecklistRow(
                         step = 3,
-                        name = "Tap Control",
+                        name = "Controle de toque",
                         ready = accessibilityOk,
                         onClick = { activity.requestAccessibility() }
                     )
                     ChecklistDivider()
                     ChecklistRow(
                         step = 4,
-                        name = "Microphone",
+                        name = "Microfone",
                         ready = micOk,
                         onClick = { activity.requestMicPermission() }
                     )
                     ChecklistDivider()
                     ChecklistRow(
                         step = 5,
-                        name = "Screen Capture",
+                        name = "Captura de tela",
                         ready = captureOk,
                         onClick = { activity.startScreenCapture() }
                     )
                     ChecklistDivider()
                     ChecklistRow(
                         step = 6,
-                        name = "Voice Engine",
+                        name = "Reconhecimento de voz",
                         ready = speechReady,
                         loading = speechLoading,
                         onClick = { activity.startSpeechService() }
@@ -216,7 +216,7 @@ fun MainScreen(activity: MainActivity) {
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             CrButtonGold(
-                text = "LAUNCH COMMANDER",
+                text = "INICIAR COMANDANTE",
                 onClick = { activity.launchOverlay() },
                 enabled = allReady,
                 icon = painterResource(id = R.drawable.ic_sword_crossed)
@@ -247,7 +247,7 @@ private fun ChecklistRow(
             AnimatedVisibility(visible = true, enter = scaleIn()) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_check_filled),
-                    contentDescription = "Done",
+                    contentDescription = "Concluído",
                     tint = Color.Unspecified,
                     modifier = Modifier.size(26.dp)
                 )
@@ -280,9 +280,9 @@ private fun ChecklistRow(
 
         Text(
             text = when {
-                ready -> "READY"
-                loading -> "LOADING..."
-                else -> "TAP"
+                ready -> "PRONTO"
+                loading -> "CARREGANDO..."
+                else -> "TOQUE"
             },
             style = CrTypography.labelLarge,
             color = when {
@@ -319,13 +319,13 @@ private fun DeckEmptyCard() {
             CrCrown(size = 32.dp)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "No deck loaded",
+                text = "Nenhum deck carregado",
                 style = CrTypography.titleMedium,
                 color = CrColors.TextSecondary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Share a deck link from Clash Royale",
+                text = "Compartilhe o link do deck pelo Clash Royale",
                 style = CrTypography.bodyMedium,
                 color = CrColors.TextGold
             )
@@ -348,13 +348,13 @@ private fun DeckCard(
         contentPadding = 8.dp
     ) {
         Column {
-            // Header row: DECK title + avg elixir
+            // Header row: SEU DECK title + avg elixir
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "DECK",
+                    text = "SEU DECK",
                     style = CrTypography.headlineMedium,
                     color = CrColors.TextPrimary
                 )
@@ -418,7 +418,7 @@ private fun DeckCard(
                     CrCrown(size = 18.dp)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (opusComplete) "Strategy Ready" else "Analyzing...",
+                        text = if (opusComplete) "Estratégia pronta" else "Analisando...",
                         style = CrTypography.titleMedium,
                         color = if (opusComplete) CrColors.TextGold else CrColors.SmartPurple,
                         modifier = Modifier.weight(1f)
@@ -426,7 +426,7 @@ private fun DeckCard(
                     if (opusComplete) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_check_filled),
-                            contentDescription = "Done",
+                            contentDescription = "Concluído",
                             tint = Color.Unspecified,
                             modifier = Modifier.size(20.dp)
                         )

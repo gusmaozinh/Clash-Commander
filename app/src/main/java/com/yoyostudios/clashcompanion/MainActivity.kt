@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
             updateDeckModelWarning(DeckManager.currentDeck)
             OpusCoach.loadSavedPlaybook(this)
             if (OpusCoach.cachedPlaybook != null) {
-                opusStatus.value = "Playbook loaded"
+                opusStatus.value = "Estratégia carregada"
                 opusComplete.value = true
             }
         }
@@ -263,19 +263,19 @@ class MainActivity : ComponentActivity() {
 
         val names = unsupported.joinToString(", ") { it.name }
         deckModelWarning.value =
-            "On-device hand detection doesn't support: $names. " +
-                "Those cards may be misrecognized until the classifier is retrained."
+            "A detecção de cartas não oferece suporte a: $names. " +
+                "Essas cartas podem ser identificadas incorretamente até a atualização do modelo."
         Log.w(TAG, "DECK: Unsupported by on-device classifier (${unsupported.size}): $names")
     }
 
     private fun triggerOpusAnalysis(deck: List<DeckManager.CardInfo>) {
         val apiKey = BuildConfig.ANTHROPIC_API_KEY
         if (apiKey.isBlank()) {
-            opusStatus.value = "No API key"
-            Log.w(TAG, "OPUS: No API key, skipping")
+            opusStatus.value = "Chave de API não configurada"
+            Log.w(TAG, "OPUS: Chave de API não configurada, skipping")
             return
         }
-        opusStatus.value = "Analyzing deck..."
+        opusStatus.value = "Analisando deck..."
         opusComplete.value = false
         scope.launch {
             OpusCoach.analyzeWithProgress(deck, this@MainActivity) { progress ->
@@ -287,7 +287,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (OpusCoach.cachedPlaybook != null) {
                     opusComplete.value = true
-                    opusStatus.value = "Strategy Ready"
+                    opusStatus.value = "Estratégia pronta"
                 }
             }
         }

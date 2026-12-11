@@ -92,7 +92,7 @@ class OverlayManager(private val context: Context) {
 
         // ── Autopilot indicator (hidden by default) ──
         val autopilotLabel = TextView(context).apply {
-            text = "AI AUTOPILOT ACTIVE"
+            text = "PILOTO AUTOMÁTICO ATIVO"
             setTextColor(COLOR_AUTOPILOT)
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
@@ -104,7 +104,7 @@ class OverlayManager(private val context: Context) {
 
         // ── Status text (tier-colored command feedback) ──
         val status = TextView(context).apply {
-            text = "Clash Companion Ready"
+            text = "Clash Commander pronto"
             setTextColor(Color.WHITE)
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
@@ -132,7 +132,7 @@ class OverlayManager(private val context: Context) {
         // Start/Stop Listening toggle
         var isListening = false
         val btnListen = Button(context).apply {
-            text = "Listen"
+            text = "Ouvir"
             textSize = 11f
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
@@ -140,7 +140,7 @@ class OverlayManager(private val context: Context) {
             setOnClickListener {
                 val svc = SpeechService.instance
                 if (svc == null) {
-                    updateStatus("ERROR: Start Speech Service first")
+                    updateStatus("ERRO: inicie o reconhecimento de voz primeiro")
                     return@setOnClickListener
                 }
                 if (!isListening) {
@@ -148,14 +148,14 @@ class OverlayManager(private val context: Context) {
                         CommandRouter.handleTranscript(text, latencyMs)
                     }
                     svc.startListening()
-                    text = "Stop"
+                    text = "Parar"
                     isListening = true
-                    updateStatus("Listening...")
+                    updateStatus("Ouvindo...")
                 } else {
                     svc.stopListening()
-                    text = "Listen"
+                    text = "Ouvir"
                     isListening = false
-                    updateStatus("Stopped listening")
+                    updateStatus("Reconhecimento pausado")
                 }
             }
         }
@@ -163,7 +163,7 @@ class OverlayManager(private val context: Context) {
 
         // Minimize button
         val btnMinimize = Button(context).apply {
-            text = "Min"
+            text = "Minimizar"
             textSize = 11f
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
@@ -174,7 +174,7 @@ class OverlayManager(private val context: Context) {
 
         // Close overlay button
         val btnClose = Button(context).apply {
-            text = "Close"
+            text = "Fechar"
             textSize = 11f
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
@@ -212,7 +212,7 @@ class OverlayManager(private val context: Context) {
                     CommandRouter.checkQueue()
                 }
             }
-            updateStatus("Scanning hand (ML classifier)")
+            updateStatus("Analisando suas cartas")
         }
 
         // Start arena detection if Roboflow API key is configured
