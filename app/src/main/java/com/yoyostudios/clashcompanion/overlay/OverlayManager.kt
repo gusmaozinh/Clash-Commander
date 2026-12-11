@@ -150,12 +150,12 @@ class OverlayManager(private val context: Context) {
                     svc.startOuviring()
                     text = "Parar"
                     isOuviring = true
-                    updateStatus("Ouviring...")
+                    updateStatus("Ouvindo...")
                 } else {
                     svc.stopOuviring()
                     text = "Ouvir"
                     isOuviring = false
-                    updateStatus("Pararped listening")
+                    updateStatus("Reconhecimento pausado")
                 }
             }
         }
