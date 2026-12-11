@@ -125,6 +125,15 @@ class MainActivity : Activity() {
         val handModelReady = prefs.getBoolean(ScreenCaptureService.KEY_HAND_MODEL_READY, false)
         val moveSuggestion = prefs.getString(ScreenCaptureService.KEY_MOVE_SUGGESTION, "Ainda sem sugestão tática.").orEmpty()
         val opponentActivity = prefs.getString(ScreenCaptureService.KEY_OPPONENT_ACTIVITY, "Nenhuma atividade visual detectada ainda.").orEmpty()
+        val matchRemaining = prefs.getInt(ScreenCaptureService.KEY_MATCH_REMAINING_SECONDS, -1)
+        val matchElapsed = prefs.getInt(ScreenCaptureService.KEY_MATCH_ELAPSED_SECONDS, -1)
+        val matchClockConfidence = prefs.getFloat(ScreenCaptureService.KEY_MATCH_CLOCK_CONFIDENCE, 0f)
+        val matchClockAt = prefs.getLong(ScreenCaptureService.KEY_MATCH_CLOCK_AT, 0L)
+        val matchClockAge = if (matchClockAt > 0L) ((System.currentTimeMillis() - matchClockAt).coerceAtLeast(0L) / 1000L) else -1L
+        val matchClockText = if (matchRemaining >= 0) {
+            val secondsText = (matchRemaining % 60).toString().padStart(2, "0")
+            "${matchRemaining / 60}:$secondsText (decorrido ${matchElapsed}s, confiança ${(matchClockConfidence * 100).toInt()}%, há ${matchClockAge}s)"
+        } else "não identificado"
         val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
 
         diagnostics.text = "Quadros recebidos: $frames\n" +
@@ -141,6 +150,7 @@ class MainActivity : Activity() {
             "Cartas reconhecidas (modelo local): ${if (handCards.isBlank()) "não identificadas" else handCards}\n" +
             "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\n" +
             "Análise tática: $moveSuggestion\n" +
+            "Relógio da partida: $matchClockText\n" +
             "Adversário: $opponentActivity\n" +
             "O aviso detecta mudança visual, não identifica a carta.\n" +
             "A identificação é experimental e precisa ser validada em partidas reais. Tropas e jogadas automáticas ainda estão pendentes."
