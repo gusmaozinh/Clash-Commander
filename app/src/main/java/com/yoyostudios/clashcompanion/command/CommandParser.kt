@@ -118,7 +118,9 @@ object CommandParser {
      *  - trim
      */
     fun cleanTranscript(raw: String): String {
-        var text = raw.lowercase()
+        // Convert Portuguese accents before filtering so "automático" becomes "automatico".
+        var text = java.text.Normalizer.normalize(raw.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9 ]"), "")
             .replace(Regex("\\s+"), " ")
             .trim()
