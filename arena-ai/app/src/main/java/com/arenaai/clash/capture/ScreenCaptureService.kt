@@ -36,6 +36,12 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var frameCount = 0L
     private var isStopping = false
+    private val frameAnalyzer = FrameAnalyzer()
+    private val opponentActivityDetector = OpponentActivityDetector()
+    private val matchClockOcr = MatchClockOcr()
+    private val enemyElixirTracker = EnemyElixirTracker()
+    private var lastOcrAt = 0L
+    private var lastFrameAnalysisAt = 0L
     private var overlayView: TextView? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -96,8 +102,10 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
-        // Minimal capture-only mode to isolate MediaProjection stability on the device.
-        // No OCR, ML model, bitmap conversion, overlay or tactical processing runs here.
+        // Stability stage 2: sparse frame sampling and match-clock OCR only.
+        // Card models and tactical processing remain disabled.
+        showElixirOverlay()
+        enemyElixirTracker.startMatch()
         val metrics = resources.displayMetrics
         val sourceWidth = metrics.widthPixels.coerceAtLeast(1)
         val sourceHeight = metrics.heightPixels.coerceAtLeast(1)
@@ -114,13 +122,64 @@ class ScreenCaptureService : Service() {
             try {
                 image = reader.acquireLatestImage()
                 if (image != null) {
-                    frameCount += 1
+                    val now = System.currentTimeMillis()
+                    val diagnostics = if (now - lastFrameAnalysisAt >= 1000L) {
+                        lastFrameAnalysisAt = now
+                        frameAnalyzer.analyze(image)
+                    } else null
+                    if (now - lastOcrAt >= 1800L) {
+                        lastOcrAt = now
+                        val bitmap = imageToBitmap(image)
+                        if (bitmap != null) {
+                            val activity = opponentActivityDetector.analyze(bitmap)
+                            if (activity != null) {
+                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putString(KEY_OPPONENT_ACTIVITY, "Mudança visual detectada: ${activity.changedCells} áreas (${activity.zones.joinToString(", ")})")
+                                    .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
+                                    .apply()
+                            }
+                            matchClockOcr.recognize(bitmap) { clock ->
+                                try {
+                                    if (clock != null) {
+                                        val at = System.currentTimeMillis()
+                                        val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                            .putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
+                                            .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
+                                            .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
+                                            .putLong(KEY_MATCH_CLOCK_AT, at)
+                                        if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
+                                            val estimate = enemyElixirTracker.current(clock.elapsedSeconds, at)
+                                            updateElixirOverlay(estimate.amount.toFloat())
+                                            edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
+                                                .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
+                                                .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
+                                                .putLong(KEY_ENEMY_ELIXIR_AT, at)
+                                        }
+                                        edit.apply()
+                                    }
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            }
+                        }
+                    }
+                    if (diagnostics != null) {
+                        frameCount += 1
+                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                            .putLong(KEY_FRAME_COUNT, frameCount)
+                            .putLong(KEY_LAST_FRAME_AT, now)
+                            .putInt(KEY_FRAME_WIDTH, diagnostics.width)
+                            .putInt(KEY_FRAME_HEIGHT, diagnostics.height)
+                            .putInt(KEY_AVG_RED, diagnostics.red)
+                            .putInt(KEY_AVG_GREEN, diagnostics.green)
+                            .putInt(KEY_AVG_BLUE, diagnostics.blue)
+                            .putInt(KEY_TOP_BRIGHTNESS, diagnostics.topBrightness)
+                            .putInt(KEY_MIDDLE_BRIGHTNESS, diagnostics.middleBrightness)
+                            .putInt(KEY_BOTTOM_BRIGHTNESS, diagnostics.bottomBrightness)
+                            .putInt(KEY_FRAME_SAMPLES, diagnostics.samples)
+                            .apply()
+                    }
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                        .putLong(KEY_FRAME_COUNT, frameCount)
-                        .putLong(KEY_LAST_FRAME_AT, System.currentTimeMillis())
-                        .putInt(KEY_FRAME_WIDTH, image.width)
-                        .putInt(KEY_FRAME_HEIGHT, image.height)
-                        .putInt(KEY_FRAME_SAMPLES, 0)
                         .putBoolean(KEY_CAPTURE_ACTIVE, true)
                         .apply()
                 }
@@ -212,7 +271,7 @@ class ScreenCaptureService : Service() {
         if (sourceWidth <= 0 || sourceHeight <= 0 || pixelStride < 4) return null
 
         // Downsample before allocating pixels to keep memory use low on phones.
-        val scale = minOf(1f, 540f / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1f, 480f / maxOf(sourceWidth, sourceHeight))
         val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
         val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val pixels = IntArray(width * height)
@@ -240,6 +299,8 @@ class ScreenCaptureService : Service() {
         if (isStopping) return
         isStopping = true
         removeElixirOverlay()
+        opponentActivityDetector.reset()
+        try { matchClockOcr.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null) } catch (_: Exception) {}
@@ -331,6 +392,7 @@ class ScreenCaptureService : Service() {
         const val KEY_MOVE_SUGGESTION = "move_suggestion"
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
+        private const val MIN_CLOCK_CONFIDENCE = 0.80f
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
