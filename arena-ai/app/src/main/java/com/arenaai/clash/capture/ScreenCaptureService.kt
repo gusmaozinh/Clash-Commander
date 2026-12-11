@@ -35,6 +35,7 @@ class ScreenCaptureService : Service() {
     private val frameAnalyzer = FrameAnalyzer()
     private val opponentActivityDetector = OpponentActivityDetector()
     private val elixirOcr = ElixirOcr()
+    private val matchClockOcr = MatchClockOcr()
     private val handCardRecognizer = HandCardRecognizer()
     private val tacticalEngine = TacticalEngine()
     private var lastOcrAt = 0L
@@ -109,6 +110,18 @@ class ScreenCaptureService : Service() {
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
                             val activity = opponentActivityDetector.analyze(bitmap)
+                            val clockBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                            matchClockOcr.recognize(clockBitmap) { clock ->
+                                if (clock != null) {
+                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
+                                        .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
+                                        .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
+                                        .putLong(KEY_MATCH_CLOCK_AT, System.currentTimeMillis())
+                                        .apply()
+                                }
+                                clockBitmap.recycle()
+                            }
                             if (activity != null) {
                                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                                     .putString(KEY_OPPONENT_ACTIVITY, "Atividade visual: ${activity.changedCells} áreas alteradas (${activity.zones.joinToString(", ")})")
@@ -245,6 +258,7 @@ class ScreenCaptureService : Service() {
         isStopping = true
         opponentActivityDetector.reset()
         try { elixirOcr.close() } catch (_: Exception) {}
+        try { matchClockOcr.close() } catch (_: Exception) {}
         try { handCardRecognizer.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
@@ -321,6 +335,10 @@ class ScreenCaptureService : Service() {
         const val KEY_ELIXIR_CANDIDATE = "elixir_candidate"
         const val KEY_ELIXIR_CONFIDENCE = "elixir_confidence"
         const val KEY_OCR_AT = "elixir_ocr_at"
+        const val KEY_MATCH_REMAINING_SECONDS = "match_remaining_seconds"
+        const val KEY_MATCH_ELAPSED_SECONDS = "match_elapsed_seconds"
+        const val KEY_MATCH_CLOCK_CONFIDENCE = "match_clock_confidence"
+        const val KEY_MATCH_CLOCK_AT = "match_clock_at"
         const val KEY_HAND_CARDS = "hand_cards"
         const val KEY_HAND_CARDS_AT = "hand_cards_at"
         const val KEY_HAND_MODEL_READY = "hand_model_ready"
