@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.net.Uri
+import android.provider.Settings
 import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.*
@@ -53,6 +55,17 @@ class MainActivity : Activity() {
         captureStatus = label("Captura da tela: verificando…", 15f, Color.rgb(255, 205, 95), true)
         root.addView(captureStatus)
 
+        root.addView(Button(this).apply {
+            text = "ATIVAR JANELA FLUTUANTE"
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                    startActivity(permissionIntent)
+                } else {
+                    Toast.makeText(this@MainActivity, "Permissão liberada. Agora autorize a captura da tela.", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
         root.addView(Button(this).apply {
             text = "AUTORIZAR CAPTURA DA TELA"
             setOnClickListener {
