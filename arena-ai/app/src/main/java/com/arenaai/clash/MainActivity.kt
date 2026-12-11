@@ -139,7 +139,7 @@ class MainActivity : Activity() {
             "${String.format(java.util.Locale.US, "%.1f", enemyElixir.coerceIn(0f, 10f))}/10 (estimativa pelo relógio; $enemyPlaysObserved jogadas identificadas; atualização há ${enemyElixirAge}s)"
         } else "indisponível: aguardando leitura confiável do relógio"
         val matchClockText = if (matchRemaining >= 0) {
-            val secondsText = (matchRemaining % 60).toString().padStart(2, "0")
+            val secondsText = (matchRemaining % 60).toString().padStart(2, '0')
             "${matchRemaining / 60}:$secondsText (decorrido ${matchElapsed}s, confiança ${(matchClockConfidence * 100).toInt()}%, há ${matchClockAge}s)"
         } else "não identificado"
         val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
