@@ -130,6 +130,14 @@ class MainActivity : Activity() {
         val matchClockConfidence = prefs.getFloat(ScreenCaptureService.KEY_MATCH_CLOCK_CONFIDENCE, 0f)
         val matchClockAt = prefs.getLong(ScreenCaptureService.KEY_MATCH_CLOCK_AT, 0L)
         val matchClockAge = if (matchClockAt > 0L) ((System.currentTimeMillis() - matchClockAt).coerceAtLeast(0L) / 1000L) else -1L
+        val enemyElixir = prefs.getFloat(ScreenCaptureService.KEY_ENEMY_ELIXIR_ESTIMATE, -1f)
+        val enemyElixirConfidence = prefs.getFloat(ScreenCaptureService.KEY_ENEMY_ELIXIR_CONFIDENCE, 0f)
+        val enemyPlaysObserved = prefs.getInt(ScreenCaptureService.KEY_ENEMY_PLAYS_OBSERVED, 0)
+        val enemyElixirAt = prefs.getLong(ScreenCaptureService.KEY_ENEMY_ELIXIR_AT, 0L)
+        val enemyElixirAge = if (enemyElixirAt > 0L) ((System.currentTimeMillis() - enemyElixirAt).coerceAtLeast(0L) / 1000L) else -1L
+        val enemyElixirText = if (enemyElixir >= 0f && enemyElixirAge <= 8L) {
+            "${String.format(java.util.Locale.US, "%.1f", enemyElixir.coerceIn(0f, 10f))}/10 (estimativa pelo relógio; $enemyPlaysObserved jogadas identificadas; atualização há ${enemyElixirAge}s)"
+        } else "indisponível: aguardando leitura confiável do relógio"
         val matchClockText = if (matchRemaining >= 0) {
             val secondsText = (matchRemaining % 60).toString().padStart(2, "0")
             "${matchRemaining / 60}:$secondsText (decorrido ${matchElapsed}s, confiança ${(matchClockConfidence * 100).toInt()}%, há ${matchClockAge}s)"
@@ -151,6 +159,7 @@ class MainActivity : Activity() {
             "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\n" +
             "Análise tática: $moveSuggestion\n" +
             "Relógio da partida: $matchClockText\n" +
+            "Elixir estimado do adversário: $enemyElixirText\n" +
             "Adversário: $opponentActivity\n" +
             "O aviso detecta mudança visual, não identifica a carta.\n" +
             "A identificação é experimental e precisa ser validada em partidas reais. Tropas e jogadas automáticas ainda estão pendentes."
