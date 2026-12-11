@@ -135,9 +135,9 @@ class MainActivity : Activity() {
             "${regions.subList(3, 6).joinToString("  ")}\n" +
             "${regions.takeLast(3).joinToString("  ")}\n" +
             "Último quadro há: ${ageSeconds}s\n\n" +
-            "OCR (candidato de elixir): ${if (hasElixirCandidate) "$elixirCandidate (confiança ${(elixirConfidence * 100).toInt()}%)" else "não identificado"}\\n" +
-            "Cartas reconhecidas (modelo local): ${if (handCards.isBlank()) "não identificadas" else handCards}\\n" +
-            "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\\n" +
+            "OCR (candidato de elixir): ${if (hasElixirCandidate) "$elixirCandidate (confiança ${(elixirConfidence * 100).toInt()}%)" else "não identificado"}\n" +
+            "Cartas reconhecidas (modelo local): ${if (handCards.isBlank()) "não identificadas" else handCards}\n" +
+            "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\n" +
             "A identificação é experimental e precisa ser validada em partidas reais. Tropas e jogadas automáticas ainda estão pendentes."
     }
 
