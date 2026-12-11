@@ -12,6 +12,8 @@ import com.arenaai.clash.capture.ScreenCaptureService
 
 class MainActivity : Activity() {
     private val captureRequestCode = 4107
+    private lateinit var captureStatus: TextView
+    private lateinit var diagnostics: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,50 +38,98 @@ class MainActivity : Activity() {
 
         root.addView(label("SEM CADASTRO MANUAL", 18f, Color.rgb(95, 220, 160), true))
         root.addView(label(
-            "O Arena AI foi pensado para reconhecer seu baralho diretamente na partida. Você não precisa escrever as oito cartas.",
+            "O objetivo é reconhecer seu baralho diretamente na partida. Você não precisa escrever as oito cartas.",
             15f, Color.WHITE
         ))
         root.addView(Space(this).apply { minimumHeight = 22 })
 
-        root.addView(label("ETAPA ATUAL: VISÃO DA TELA", 17f, Color.WHITE, true))
+        root.addView(label("ETAPA ATUAL: TESTE DA CAPTURA", 17f, Color.WHITE, true))
         root.addView(label(
-            "Esta etapa pede autorização do Android para receber imagens da tela. A captura ainda não reconhece cartas nem joga; ela prepara a entrada visual para o detector.",
+            "A captura recebe os quadros da tela. Esta versão ainda NÃO reconhece cartas, tropas ou elixir e NÃO faz jogadas.",
             14f, Color.rgb(210, 218, 230)
         ))
         root.addView(Space(this).apply { minimumHeight = 18 })
 
-        val status = label("Captura da tela: desligada", 15f, Color.rgb(255, 205, 95), true)
-        root.addView(status)
+        captureStatus = label("Captura da tela: verificando…", 15f, Color.rgb(255, 205, 95), true)
+        root.addView(captureStatus)
 
-        val start = Button(this).apply {
+        root.addView(Button(this).apply {
             text = "AUTORIZAR CAPTURA DA TELA"
             setOnClickListener {
                 val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 @Suppress("DEPRECATION")
                 startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
             }
-        }
-        root.addView(start)
-
-        val stop = Button(this).apply {
+        })
+        root.addView(Button(this).apply {
             text = "PARAR CAPTURA"
             setOnClickListener {
                 startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply {
                     action = ScreenCaptureService.ACTION_STOP
                 })
-                status.text = "Captura da tela: desligada"
-                status.setTextColor(Color.rgb(255, 205, 95))
+                refreshDiagnostics()
             }
-        }
-        root.addView(stop)
+        })
+
+        root.addView(Space(this).apply { minimumHeight = 18 })
+        root.addView(label("DIAGNÓSTICO DA TELA", 17f, Color.WHITE, true))
+        diagnostics = label("Ainda não há quadros recebidos.", 14f, Color.rgb(210, 218, 230))
+        root.addView(diagnostics)
+        root.addView(Button(this).apply {
+            text = "ATUALIZAR DIAGNÓSTICO"
+            setOnClickListener { refreshDiagnostics() }
+        })
 
         root.addView(Space(this).apply { minimumHeight = 18 })
         root.addView(label("PRÓXIMAS ETAPAS", 17f, Color.WHITE, true))
-        root.addView(label("1. Captura autorizada da tela: nesta etapa", 14f, Color.rgb(95, 220, 160)))
+        root.addView(label("1. Validar captura e leitura dos quadros", 14f, Color.rgb(95, 220, 160)))
         root.addView(label("2. Reconhecer cartas, tropas e elixir: pendente", 14f, Color.LTGRAY))
         root.addView(label("3. Decidir e controlar jogadas: pendente", 14f, Color.LTGRAY))
 
-        setContentView(root)
+        setContentView(ScrollView(this).apply { addView(root) })
+        refreshDiagnostics()
+    }
+
+    private fun refreshDiagnostics() {
+        val prefs = getSharedPreferences(ScreenCaptureService.PREFS, MODE_PRIVATE)
+        val active = prefs.getBoolean(ScreenCaptureService.KEY_CAPTURE_ACTIVE, false)
+        val frames = prefs.getLong(ScreenCaptureService.KEY_FRAME_COUNT, 0L)
+        captureStatus.text = if (active) "Captura da tela: ATIVA" else "Captura da tela: desligada"
+        captureStatus.setTextColor(if (active) Color.rgb(95, 220, 160) else Color.rgb(255, 205, 95))
+
+        if (frames <= 0L) {
+            diagnostics.text = if (active) {
+                "Captura ligada, aguardando o primeiro quadro. Toque em atualizar em alguns segundos."
+            } else {
+                "Nenhum quadro recebido nesta sessão. Autorize a captura para testar."
+            }
+            return
+        }
+
+        val width = prefs.getInt(ScreenCaptureService.KEY_FRAME_WIDTH, 0)
+        val height = prefs.getInt(ScreenCaptureService.KEY_FRAME_HEIGHT, 0)
+        val red = prefs.getInt(ScreenCaptureService.KEY_AVG_RED, 0)
+        val green = prefs.getInt(ScreenCaptureService.KEY_AVG_GREEN, 0)
+        val blue = prefs.getInt(ScreenCaptureService.KEY_AVG_BLUE, 0)
+        val top = prefs.getInt(ScreenCaptureService.KEY_TOP_BRIGHTNESS, 0)
+        val middle = prefs.getInt(ScreenCaptureService.KEY_MIDDLE_BRIGHTNESS, 0)
+        val bottom = prefs.getInt(ScreenCaptureService.KEY_BOTTOM_BRIGHTNESS, 0)
+        val samples = prefs.getInt(ScreenCaptureService.KEY_FRAME_SAMPLES, 0)
+        val lastFrame = prefs.getLong(ScreenCaptureService.KEY_LAST_FRAME_AT, 0L)
+        val ageSeconds = if (lastFrame > 0L) ((System.currentTimeMillis() - lastFrame).coerceAtLeast(0L) / 1000L) else -1L
+
+        diagnostics.text = "Quadros recebidos: $frames\n" +
+            "Resolução: ${width} × ${height}\n" +
+            "Média RGB: $red, $green, $blue\n" +
+            "Brilho (alto / meio / baixo): $top / $middle / $bottom\n" +
+            "Amostras analisadas: $samples\n" +
+            "Último quadro há: ${ageSeconds}s\n\n" +
+            "Isto confirma apenas a chegada de imagens. Ainda não identifica elementos do Clash Royale."
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::diagnostics.isInitialized) refreshDiagnostics()
     }
 
     @Deprecated("Deprecated in Android, retained for compatibility with the screen-capture result flow")
@@ -93,7 +143,7 @@ class MainActivity : Activity() {
                 }
                 if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
-                Toast.makeText(this, "Autorização recebida. A captura foi iniciada.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Autorização recebida. Atualize o diagnóstico em alguns segundos.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Captura não autorizada.", Toast.LENGTH_SHORT).show()
             }
