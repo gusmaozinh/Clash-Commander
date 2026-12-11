@@ -127,7 +127,12 @@ class ScreenCaptureService : Service() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_CAPTURE_ACTIVE, false)
             .apply()
-        if (Build.VERSION.SDK_INT >= 24) {\n            stopForeground(STOP_FOREGROUND_REMOVE)\n        } else {\n            @Suppress("DEPRECATION")\n            stopForeground(true)\n        }
+        if (Build.VERSION.SDK_INT >= 24) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
     }
 
     private fun createNotificationChannel() {
