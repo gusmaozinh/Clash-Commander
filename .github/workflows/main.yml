@@ -57,6 +57,8 @@ jobs:
           test -n "$GEMINI_API_KEY"
 
       - name: Compilar APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Salvar APK
