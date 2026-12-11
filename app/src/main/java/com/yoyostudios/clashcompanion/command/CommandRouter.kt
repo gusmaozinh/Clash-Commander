@@ -71,14 +71,20 @@ object CommandRouter {
 
     /** Commands that toggle autopilot ON */
     private val AUTOPILOT_ON_COMMANDS = setOf(
-        "autopilot", "play for me", "auto play", "auto", "autoplay",
-        "take over", "ai play", "ai mode"
+        "autopilot", "auto pilot", "play for me", "auto play", "auto", "autoplay",
+        "take over", "ai play", "ai mode",
+        // Portuguese voice commands
+        "jogar sozinho", "jogue sozinho", "joga sozinho", "jogue por mim",
+        "jogar por mim", "piloto automatico", "ativar piloto", "comecar a jogar"
     )
 
     /** Commands that toggle autopilot OFF (exact match) */
     private val AUTOPILOT_OFF_COMMANDS = setOf(
         "stop", "manual", "stop autopilot", "i got it", "stop auto",
         "my turn", "cancel autopilot",
+        // Portuguese voice commands
+        "parar", "pare", "parar piloto", "desativar piloto", "modo manual",
+        "minha vez", "voltar ao manual",
         // STT misrecognitions from live testing
         "top autopilot", "autopilot stop", "autopillot stop",
         "top auto", "stop pilot", "top autopillot",
@@ -567,16 +573,16 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
      */
     fun startAutopilot() {
         if (BuildConfig.GEMINI_API_KEY.isBlank()) {
-            overlay?.updateStatus("Autopilot needs API key — use 'knight left' etc.")
+            overlay?.updateStatus("Falta a chave Gemini. A IA ainda não pode jogar sozinha.")
             Log.w(TAG, "CMD: Autopilot skipped — no GEMINI_API_KEY")
             return
         }
         if (isAutopilot) {
-            overlay?.updateStatus("AUTOPILOT already active")
+            overlay?.updateStatus("Piloto automático já está ligado.")
             return
         }
         isAutopilot = true
-        overlay?.updateStatus("AUTOPILOT: AI is playing!")
+        overlay?.updateStatus("PILOTO AUTOMÁTICO: a IA está jogando!")
         overlay?.setAutopilotActive(true)
         Log.i(TAG, "CMD: Autopilot STARTED")
 
@@ -691,7 +697,7 @@ Or ONLY if user says wait: {"action":"wait","reasoning":"<15 words max>"}"""
         isAutopilot = false
         isBusy = false
         overlay?.setAutopilotActive(false)
-        overlay?.updateStatus("AUTOPILOT stopped — you're in control")
+        overlay?.updateStatus("Piloto automático desligado. Você está no controle.")
         Log.i(TAG, "CMD: Autopilot STOPPED")
     }
 
