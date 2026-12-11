@@ -132,6 +132,7 @@ class MainActivity : Activity() {
             "${regions.subList(3, 6).joinToString("  ")}\n" +
             "${regions.takeLast(3).joinToString("  ")}\n" +
             "Último quadro há: ${ageSeconds}s\n\n" +
+            "OCR (candidato de elixir): ${if (hasElixirCandidate) "$elixirCandidate (confiança ${(elixirConfidence * 100).toInt()}%)" else "não identificado"}\\n" +
             "OCR é apenas um candidato na área inferior esquerda; precisa ser validado no jogo. Cartas e tropas ainda não são reconhecidas."
     }
 
