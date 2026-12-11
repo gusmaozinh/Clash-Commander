@@ -32,7 +32,7 @@ class ScreenCaptureService : Service() {
     private var workerThread: HandlerThread? = null
     private var frameCount = 0L
     private var isStopping = false
-    private val frameAnalyzer = FrameAnalyzer()
+    private val frameAnalyzer = FrameAnalyzer()\n    private val opponentActivityDetector = OpponentActivityDetector()
     private val elixirOcr = ElixirOcr()
     private val handCardRecognizer = HandCardRecognizer()
     private val tacticalEngine = TacticalEngine()
@@ -235,7 +235,7 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
-        try { elixirOcr.close() } catch (_: Exception) {}
+        opponentActivityDetector.reset()\n        try { elixirOcr.close() } catch (_: Exception) {}
         try { handCardRecognizer.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
@@ -315,7 +315,7 @@ class ScreenCaptureService : Service() {
         const val KEY_HAND_CARDS = "hand_cards"
         const val KEY_HAND_CARDS_AT = "hand_cards_at"
         const val KEY_HAND_MODEL_READY = "hand_model_ready"
-        const val KEY_MOVE_SUGGESTION = "move_suggestion"
+        const val KEY_MOVE_SUGGESTION = "move_suggestion"\n        const val KEY_OPPONENT_ACTIVITY = "opponent_activity"\n        const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
