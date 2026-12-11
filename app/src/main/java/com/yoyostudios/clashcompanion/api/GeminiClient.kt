@@ -39,6 +39,30 @@ object GeminiClient {
 
     private val JSON_MEDIA_TYPE = "application/json".toMediaType()
 
+    // A 429 must pause the client instead of letting the autopilot hammer the API.
+    @Volatile
+    private var rateLimitUntilMs: Long = 0L
+
+    /** Remaining server-requested cooldown, in milliseconds. */
+    fun rateLimitRemainingMs(): Long =
+        (rateLimitUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    private fun retryDelayMillis(responseBody: String, retryAfterHeader: String?): Long {
+        retryAfterHeader?.toLongOrNull()?.let { return (it * 1000L).coerceAtLeast(1000L) }
+
+        val value = Regex("\\"(?:retryDelay|quotaResetDelay)\\"\\s*:\\s*\\"([^\\"]+)\\"")
+            .find(responseBody)?.groupValues?.getOrNull(1)
+            ?: return 5 * 60 * 1000L
+
+        val match = Regex("(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+(?:\\.\\d+)?)s)?")
+            .matchEntire(value) ?: return 5 * 60 * 1000L
+        val hours = match.groupValues[1].toLongOrNull() ?: 0L
+        val minutes = match.groupValues[2].toLongOrNull() ?: 0L
+        val seconds = match.groupValues[3].toDoubleOrNull() ?: 0.0
+        return (hours * 3_600_000L + minutes * 60_000L + (seconds * 1000.0).toLong())
+            .coerceAtLeast(1000L)
+    }
+
     // ── Public API ──────────────────────────────────────────────────────
 
     /**
@@ -209,6 +233,10 @@ object GeminiClient {
      * Extracts candidates[0].content.parts[0].text from Gemini response.
      */
     private fun executeRequest(apiKey: String, body: JsonObject): String {
+        val cooldown = rateLimitRemainingMs()
+        if (cooldown > 0L) {
+            throw RuntimeException("Gemini em pausa pelo limite 429. Nova tentativa em ${(cooldown + 999L) / 1000L}s.")
+        }
         val url = "$BASE_URL/$MODEL:generateContent?key=$apiKey"
         val requestBody = body.toString().toRequestBody(JSON_MEDIA_TYPE)
 
@@ -226,6 +254,12 @@ object GeminiClient {
         val responseBody = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
+            if (response.code == 429) {
+                val waitMs = retryDelayMillis(responseBody, response.header("Retry-After"))
+                rateLimitUntilMs = maxOf(rateLimitUntilMs, System.currentTimeMillis() + waitMs)
+                Log.w(TAG, "GEMINI: Rate limited (429). Pausing requests for ${(waitMs + 999L) / 1000L}s.")
+                throw RuntimeException("Gemini API 429: limite atingido. Pausando por ${(waitMs + 999L) / 1000L}s para evitar novas recusas.")
+            }
             Log.e(TAG, "GEMINI: Error ${response.code}: ${responseBody.take(300)}")
             throw RuntimeException("Gemini API error ${response.code}: ${responseBody.take(200)}")
         }
