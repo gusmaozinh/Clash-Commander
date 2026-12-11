@@ -25,6 +25,8 @@ jobs:
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -n 1)
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Run Arena AI unit tests
+        run: ./gradlew -p arena-ai --no-daemon testDebugUnitTest
       - name: Build independent Android app
         run: ./gradlew -p arena-ai --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
