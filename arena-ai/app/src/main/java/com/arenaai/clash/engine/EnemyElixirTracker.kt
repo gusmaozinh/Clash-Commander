@@ -4,6 +4,10 @@ package com.arenaai.clash.engine
  * Estimates opponent elixir from positively identified opponent card-play events.
  * This class does not detect cards by itself; the vision layer must call
  * recordOpponentPlay only after identifying an opponent card.
+ *
+ * Regeneration is driven by the in-game elapsed clock, never by wall-clock time.
+ * This prevents paused screens, delayed frames, and app backgrounding from
+ * incorrectly granting elixir to the opponent.
  */
 class EnemyElixirTracker(
     private val singleElixirMs: Long = 2_800L,
@@ -36,10 +40,7 @@ class EnemyElixirTracker(
         initialized = true
     }
 
-    /**
-     * Call only when vision has positively identified a card played by the opponent.
-     * The elapsed match time is measured from the start of the battle.
-     */
+    /** Call only after vision positively identifies an opponent card and its cost. */
     @Synchronized
     fun recordOpponentPlay(
         elixirCost: Int,
@@ -79,41 +80,35 @@ class EnemyElixirTracker(
             return
         }
 
-        val elapsedMs = (now - lastUpdateAt).coerceAtLeast(0L)
-        if (elapsedMs == 0L) {
-            lastMatchElapsedSeconds = maxOf(lastMatchElapsedSeconds, safeMatchTime)
+        // The match clock is authoritative. Repeated or regressing OCR readings
+        // must never create extra regeneration or move the baseline backwards.
+        if (safeMatchTime <= lastMatchElapsedSeconds) {
+            lastUpdateAt = now
             return
         }
 
-        // Estimate the match-clock interval covered by this frame and split it
-        // at the 2x (120s) and 3x (240s) boundaries.
+        val intervalStart = lastMatchElapsedSeconds * 1_000L
         val intervalEnd = safeMatchTime * 1_000L
-        val intervalStart = intervalEnd - elapsedMs
+
         fun overlap(start: Long, end: Long): Long =
             (minOf(intervalEnd, end) - maxOf(intervalStart, start)).coerceAtLeast(0L)
 
-        val singleMs = overlap(Long.MIN_VALUE, 120_000L)
+        val singleMs = overlap(0L, 120_000L)
         val doubleMs = overlap(120_000L, 240_000L)
         val tripleMs = overlap(240_000L, Long.MAX_VALUE)
-        val accountedMs = singleMs + doubleMs + tripleMs
-        val unmatchedMs = (elapsedMs - accountedMs).coerceAtLeast(0L)
-        val fallbackPeriod = when {
-            safeMatchTime >= 240 -> tripleElixirMs
-            safeMatchTime >= 120 -> doubleElixirMs
-            else -> singleElixirMs
-        }
+
         val regenerated = singleMs.toDouble() / singleElixirMs +
             doubleMs.toDouble() / doubleElixirMs +
-            tripleMs.toDouble() / tripleElixirMs +
-            unmatchedMs.toDouble() / fallbackPeriod
+            tripleMs.toDouble() / tripleElixirMs
+
         amount = (amount + regenerated).coerceAtMost(10.0)
+        lastMatchElapsedSeconds = safeMatchTime
         lastUpdateAt = now
-        lastMatchElapsedSeconds = maxOf(lastMatchElapsedSeconds, safeMatchTime)
     }
 
     private fun snapshot(now: Long) = Estimate(
         amount = amount.coerceIn(0.0, 10.0),
-        // This is a simple event-count indicator, not a statistically calibrated probability.
+        // Event-count indicator only; not a statistically calibrated probability.
         confidence = when {
             observedPlays == 0 -> 0.15f
             observedPlays < 3 -> 0.30f
