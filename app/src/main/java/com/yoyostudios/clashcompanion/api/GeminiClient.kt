@@ -50,9 +50,17 @@ object GeminiClient {
     private fun retryDelayMillis(responseBody: String, retryAfterHeader: String?): Long {
         retryAfterHeader?.toLongOrNull()?.let { return (it * 1000L).coerceAtLeast(1000L) }
 
-        val value = Regex("\\"(?:retryDelay|quotaResetDelay)\\"\\s*:\\s*\\"([^\\"]+)\\"")
-            .find(responseBody)?.groupValues?.getOrNull(1)
+        val retryKey = listOf("\\"retryDelay\\"", "\\"quotaResetDelay\\"")
+            .firstOrNull { responseBody.contains(it) }
             ?: return 5 * 60 * 1000L
+        val keyIndex = responseBody.indexOf(retryKey)
+        val colonIndex = responseBody.indexOf(':', keyIndex + retryKey.length)
+        val valueStart = responseBody.indexOf('"', colonIndex + 1)
+        val valueEnd = if (valueStart >= 0) responseBody.indexOf('"', valueStart + 1) else -1
+        if (colonIndex < 0 || valueStart < 0 || valueEnd <= valueStart) {
+            return 5 * 60 * 1000L
+        }
+        val value = responseBody.substring(valueStart + 1, valueEnd)
 
         val match = Regex("(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+(?:\\.\\d+)?)s)?")
             .matchEntire(value) ?: return 5 * 60 * 1000L
