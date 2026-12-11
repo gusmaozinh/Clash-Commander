@@ -392,7 +392,7 @@ class ScreenCaptureService : Service() {
         const val KEY_MOVE_SUGGESTION = "move_suggestion"
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
-        private const val MIN_CLOCK_CONFIDENCE = 0.80f
+        private const val MIN_CLOCK_CONFIDENCE = 0.65f
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
