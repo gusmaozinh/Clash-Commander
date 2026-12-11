@@ -32,12 +32,16 @@ class OpponentActivityDetector(
         if (old == null || old.size != current.size) return null
 
         val changed = mutableListOf<Int>()
-        for (i in current.indices) {
-            val offset = i * 3
+        // Each sampled cell occupies exactly three entries (R, G, B).
+        // Iterate over cells, not the raw FloatArray indices, otherwise offset
+        // can run past the end of the array and crash capture with index 120.
+        val cellCount = current.size / 3
+        for (cellIndex in 0 until cellCount) {
+            val offset = cellIndex * 3
             val delta = (abs(current[offset] - old[offset]) +
                 abs(current[offset + 1] - old[offset + 1]) +
                 abs(current[offset + 2] - old[offset + 2])) / 3f
-            if (delta >= changeThreshold) changed += i
+            if (delta >= changeThreshold) changed += cellIndex
         }
 
         if (changed.size < minChangedCells || now - lastEventAt < cooldownMs) return null
