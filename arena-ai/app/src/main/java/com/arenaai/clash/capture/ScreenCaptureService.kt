@@ -114,7 +114,7 @@ class ScreenCaptureService : Service() {
         val metrics = resources.displayMetrics
         val sourceWidth = metrics.widthPixels.coerceAtLeast(1)
         val sourceHeight = metrics.heightPixels.coerceAtLeast(1)
-        val scale = minOf(1f, 480f / maxOf(sourceWidth, sourceHeight))
+        val scale = minOf(1f, 960f / maxOf(sourceWidth, sourceHeight))
         val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
         val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val density = metrics.densityDpi
@@ -143,7 +143,7 @@ class ScreenCaptureService : Service() {
                                     .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
                                     .apply()
                             }
-                            matchClockOcr.recognize(bitmap) { clock ->
+                            matchClockOcr.recognize(bitmap) { clock, recognizedText ->
                                 try {
                                     if (clock != null) {
                                         val at = System.currentTimeMillis()
@@ -434,7 +434,7 @@ class ScreenCaptureService : Service() {
         const val KEY_ELIXIR_CANDIDATE = "elixir_candidate"
         const val KEY_ELIXIR_CONFIDENCE = "elixir_confidence"
         const val KEY_OCR_AT = "elixir_ocr_at"
-        const val KEY_MATCH_REMAINING_SECONDS = "match_remaining_seconds"
+        const val KEY_MATCH_REMAINING_SECONDS = "match_remaining_seconds"\n        const val KEY_MATCH_OCR_TEXT = "match_ocr_text"
         const val KEY_MATCH_ELAPSED_SECONDS = "match_elapsed_seconds"
         const val KEY_MATCH_CLOCK_CONFIDENCE = "match_clock_confidence"
         const val KEY_MATCH_CLOCK_AT = "match_clock_at"
