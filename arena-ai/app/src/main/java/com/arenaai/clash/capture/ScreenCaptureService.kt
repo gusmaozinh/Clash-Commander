@@ -159,17 +159,24 @@ class ScreenCaptureService : Service() {
 
     private fun imageToBitmap(image: android.media.Image): Bitmap? {
         val plane = image.planes.firstOrNull() ?: return null
-        val width = image.width
-        val height = image.height
+        val sourceWidth = image.width
+        val sourceHeight = image.height
         val rowStride = plane.rowStride
         val pixelStride = plane.pixelStride
-        if (width <= 0 || height <= 0 || pixelStride < 4) return null
-        val source = plane.buffer
+        if (sourceWidth <= 0 || sourceHeight <= 0 || pixelStride < 4) return null
+
+        // Downsample before allocating pixels to keep memory use low on phones.
+        val scale = minOf(1f, 960f / maxOf(sourceWidth, sourceHeight))
+        val width = (sourceWidth * scale).toInt().coerceAtLeast(1)
+        val height = (sourceHeight * scale).toInt().coerceAtLeast(1)
         val pixels = IntArray(width * height)
+        val source = plane.buffer
         for (y in 0 until height) {
-            val row = y * rowStride
+            val sourceY = (y / scale).toInt().coerceIn(0, sourceHeight - 1)
+            val row = sourceY * rowStride
             for (x in 0 until width) {
-                val index = row + x * pixelStride
+                val sourceX = (x / scale).toInt().coerceIn(0, sourceWidth - 1)
+                val index = row + sourceX * pixelStride
                 if (index + 3 >= source.limit()) continue
                 val r = source.get(index).toInt() and 0xFF
                 val g = source.get(index + 1).toInt() and 0xFF
@@ -178,19 +185,15 @@ class ScreenCaptureService : Service() {
                 pixels[y * width + x] = Color.argb(a, r, g, b)
             }
         }
-        val full = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        full.setPixels(pixels, 0, width, 0, 0, width, height)
-        val maxDimension = 960
-        val scale = minOf(1f, maxDimension.toFloat() / maxOf(width, height))
-        if (scale >= 1f) return full
-        val scaled = Bitmap.createScaledBitmap(full, (width * scale).toInt().coerceAtLeast(1), (height * scale).toInt().coerceAtLeast(1), true)
-        full.recycle()
-        return scaled
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            it.setPixels(pixels, 0, width, 0, 0, width, height)
+        }
     }
 
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
+        try { elixirOcr.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null) } catch (_: Exception) {}
