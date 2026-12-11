@@ -8,7 +8,7 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.widget.*
 import android.graphics.Color
-import android.app.ActivityManager
+import com.arenaai.clash.capture.ScreenCaptureService
 
 class MainActivity : Activity() {
     private val captureRequestCode = 4107
