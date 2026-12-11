@@ -49,10 +49,10 @@ class OverlayManager(private val context: Context) {
     private var layoutParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    // Minimizarimize/maximize state
+    // Minimize/maximize state
     private var minimizedView: View? = null
     private var minimizedParams: WindowManager.LayoutParams? = null
-    private var isMinimizarimized = false
+    private var isMinimized = false
 
     // Periodic queue check — ensures retries happen even when hand state is stable
     private val queueCheckRunnable = object : Runnable {
@@ -77,7 +77,7 @@ class OverlayManager(private val context: Context) {
         try {
             windowManager.updateViewLayout(view, params)
         } catch (e: Exception) {
-            Log.w(TAG, "Falha ao atualizar a sobreposição: ${e.message}")
+            Log.w(TAG, "Failed to update overlay passthrough: ${e.message}")
         }
     }
 
@@ -123,65 +123,65 @@ class OverlayManager(private val context: Context) {
         handText = handDisplay
         layout.addView(handDisplay)
 
-        // ── Button row: Ouvir + Minimizarimize + Fechar ──
+        // ── Button row: Listen + Minimize + Close ──
         val buttonRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, 6, 0, 0)
         }
 
-        // Start/Parar Ouviring toggle
-        var isOuviring = false
-        val btnOuvir = Button(context).apply {
+        // Start/Stop Listening toggle
+        var isListening = false
+        val btnListen = Button(context).apply {
             text = "Ouvir"
             textSize = 11f
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
             setPadding(16, 6, 16, 6)
-            setOnClickOuvirer {
+            setOnClickListener {
                 val svc = SpeechService.instance
                 if (svc == null) {
                     updateStatus("ERRO: inicie o reconhecimento de voz primeiro")
-                    return@setOnClickOuvirer
+                    return@setOnClickListener
                 }
-                if (!isOuviring) {
+                if (!isListening) {
                     svc.onTranscript = { text, latencyMs ->
                         CommandRouter.handleTranscript(text, latencyMs)
                     }
-                    svc.startOuviring()
+                    svc.startListening()
                     text = "Parar"
-                    isOuviring = true
+                    isListening = true
                     updateStatus("Ouvindo...")
                 } else {
-                    svc.stopOuviring()
-                    text = "Ouvir"
-                    isOuviring = false
+                    svc.stopListening()
+                    text = "Listen"
+                    isListening = false
                     updateStatus("Reconhecimento pausado")
                 }
             }
         }
-        buttonRow.addView(btnOuvir)
+        buttonRow.addView(btnListen)
 
-        // Minimizarimize button
-        val btnMinimizarimize = Button(context).apply {
+        // Minimize button
+        val btnMinimize = Button(context).apply {
             text = "Minimizar"
             textSize = 11f
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
             setPadding(16, 6, 16, 6)
-            setOnClickOuvirer { minimize() }
+            setOnClickListener { minimize() }
         }
-        buttonRow.addView(btnMinimizarimize)
+        buttonRow.addView(btnMinimize)
 
-        // Fechar overlay button
-        val btnFechar = Button(context).apply {
+        // Close overlay button
+        val btnClose = Button(context).apply {
             text = "Fechar"
             textSize = 11f
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
             setPadding(16, 6, 16, 6)
-            setOnClickOuvirer { hide() }
+            setOnClickListener { hide() }
         }
-        buttonRow.addView(btnFechar)
+        buttonRow.addView(btnClose)
 
         layout.addView(buttonRow)
 
@@ -229,11 +229,11 @@ class OverlayManager(private val context: Context) {
     }
 
     /**
-     * Minimizarimize: hide the full overlay, show a small floating button.
+     * Minimize: hide the full overlay, show a small floating button.
      * Hand scanning, listening, and arena detection KEEP RUNNING.
      */
     private fun minimize() {
-        if (isMinimizarimized) return
+        if (isMinimized) return
 
         overlayView?.visibility = View.GONE
 
@@ -245,7 +245,7 @@ class OverlayManager(private val context: Context) {
             setPadding(16, 8, 16, 8)
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
-            setOnClickOuvirer { maximize() }
+            setOnClickListener { maximize() }
         }
 
         val miniParams = WindowManager.LayoutParams(
@@ -264,12 +264,12 @@ class OverlayManager(private val context: Context) {
         minimizedView = restoreBtn
         minimizedParams = miniParams
         windowManager.addView(restoreBtn, miniParams)
-        isMinimizarimized = true
+        isMinimized = true
         Log.i(TAG, "Overlay minimized")
     }
 
     private fun maximize() {
-        if (!isMinimizarimized) return
+        if (!isMinimized) return
 
         minimizedView?.let {
             try { windowManager.removeView(it) } catch (_: Exception) {}
@@ -278,7 +278,7 @@ class OverlayManager(private val context: Context) {
         minimizedParams = null
 
         overlayView?.visibility = View.VISIBLE
-        isMinimizarimized = false
+        isMinimized = false
         Log.i(TAG, "Overlay maximized")
     }
 
@@ -295,7 +295,7 @@ class OverlayManager(private val context: Context) {
             minimizedView = null
             minimizedParams = null
         }
-        isMinimizarimized = false
+        isMinimized = false
         overlayView?.let {
             windowManager.removeView(it)
             overlayView = null
