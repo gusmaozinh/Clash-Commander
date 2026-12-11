@@ -6,22 +6,21 @@ Aplicativo Android para desenvolver um piloto automático local para Clash Royal
 O usuário não deve digitar nem cadastrar as oito cartas. O baralho e o estado da partida precisam ser reconhecidos automaticamente pela captura visual autorizada do Android.
 
 ## Estado atual
-- Estrutura Android inicial.
-- Primeira camada heurística de estratégia em Kotlin: recebe um estado de batalha já estruturado e sugere defender, contra-atacar, pressionar ou guardar elixir.
-- Interface revisada para não pedir cadastro manual do baralho.
+- Estrutura Android inicial, sem cadastro manual de deck.
+- Primeira camada heurística de estratégia em Kotlin, que recebe um estado de batalha já estruturado e sugere defender, contra-atacar, pressionar ou guardar elixir.
+- Primeira integração com MediaProjection: solicita autorização explícita do Android e mantém uma captura de tela em primeiro plano; os quadros são recebidos e descartados após contagem, sem salvá-los.
 
 ## O que ainda não funciona
-- Não captura nem interpreta a tela do Clash Royale.
-- Não reconhece automaticamente as cartas, tropas, elixir ou torres.
+- Não interpreta imagens nem reconhece cartas, tropas, elixir ou torres.
+- Não identifica automaticamente o baralho.
 - Não controla toques nem joga partidas.
 - A lógica tática é inicial e não foi validada em partidas reais.
 
 ## Próximas etapas
-1. Testes automatizados do motor tático com estados de batalha simulados.
-2. Captura de tela por MediaProjection, com consentimento explícito do Android.
-3. Detector visual local e avaliação de cobertura das cartas/tropas.
-4. Rastreamento temporal de elixir, ciclo, tropas e torres.
-5. Testes de decisões com dados reconhecidos e medição de desempenho.
-6. Avaliação de entrada por recursos normais de acessibilidade do Android, sem contornar proteções do jogo.
+1. Validar em aparelho real a autorização e a estabilidade da captura.
+2. Integrar detector visual local e avaliar a cobertura de cartas/tropas.
+3. Rastrear elixir, ciclo, tropas e torres ao longo do tempo.
+4. Ligar observações visuais ao motor tático e medir decisões em cenários de teste.
+5. Avaliar controle de entrada por recursos padrão do Android, sem contornar proteções do jogo.
 
-A automação pode violar os termos da Supercell e causar punição na conta. Não afirmar que o bot está pronto ou é competitivo sem testes reais.
+A captura só começa após autorização explícita do Android. A automação pode violar os termos da Supercell e causar punição na conta. Não declarar que o bot está pronto ou é competitivo sem testes reais.
