@@ -643,16 +643,17 @@ No markdown, no extra keys, no invented cards or zones."""
                 }
                 val hand = HandDetector.currentHand
                 val playableHand = hand.filterKeys { it in 0..3 }
-                if (playableHand.isEmpty()) {
+                val missingSlots = (0..3).filter { hand[it].isNullOrBlank() }
+                if (missingSlots.isNotEmpty()) {
                     val scanState = when {
                         !HandDetector.isScanning -> "leitura de cartas não está ativa"
                         !HandDetector.isCalibrated -> "modelo de reconhecimento não carregado"
-                        else -> "não reconheci as 4 cartas da mão"
+                        else -> "cartas não reconhecidas nos espaços ${missingSlots.joinToString()}"
                     }
                     withContext(Dispatchers.Main) {
-                        overlay?.updateStatus("AUTO: aguardando cartas — $scanState")
+                        overlay?.updateStatus("AUTO: aguardando leitura completa — $scanState")
                     }
-                    Log.w(TAG, "CMD: Autopilot waiting for hand; scanning=${HandDetector.isScanning}, calibrated=${HandDetector.isCalibrated}, hand=${hand}")
+                    Log.w(TAG, "CMD: Autopilot waiting for full hand; scanning=${HandDetector.isScanning}, calibrated=${HandDetector.isCalibrated}, hand=${hand}")
                     continue
                 }
 
@@ -696,8 +697,18 @@ No markdown, no extra keys, no invented cards or zones."""
                     val cleanJson = GeminiClient.cleanJsonResponse(result)
                     val json = JsonParser.parseString(cleanJson).asJsonObject
 
-                    val action = json.get("action")?.asString ?: "wait"
-                    val reasoning = json.get("reasoning")?.asString ?: ""
+                    val action = json.get("action")?.asString?.lowercase()?.trim() ?: ""
+                    val reasoning = json.get("reasoning")?.asString?.take(120) ?: ""
+
+                    // Fail closed: never interpret an unknown or malformed action as permission to play.
+                    if (action != "play" && action != "wait") {
+                        withContext(Dispatchers.Main) {
+                            overlay?.updateStatus("AUTO: resposta inválida da IA; nenhuma carta foi jogada.")
+                        }
+                        Log.w(TAG, "CMD: Autopilot rejected unknown action='$action'")
+                        isBusy = false
+                        continue
+                    }
 
                     if (action == "wait") {
                         withContext(Dispatchers.Main) {
