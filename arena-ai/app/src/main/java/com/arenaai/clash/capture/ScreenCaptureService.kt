@@ -107,6 +107,13 @@ class ScreenCaptureService : Service() {
                         lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
+                            val activity = opponentActivityDetector.analyze(bitmap)
+                            if (activity != null) {
+                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putString(KEY_OPPONENT_ACTIVITY, "Atividade visual: ${activity.changedCells} áreas alteradas (${activity.zones.joinToString(", ")})")
+                                    .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
+                                    .apply()
+                            }
                             val handCandidates = handCardRecognizer.recognize(bitmap)
                             val handText = handCandidates.sortedBy { it.slot }.joinToString(" | ") { candidate ->
                                 val readableName = candidate.name.replace("-", " ").replaceFirstChar { it.uppercase() }
@@ -235,7 +242,8 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
-        opponentActivityDetector.reset()\n        try { elixirOcr.close() } catch (_: Exception) {}
+        opponentActivityDetector.reset()\n        opponentActivityDetector.reset()
+        try { elixirOcr.close() } catch (_: Exception) {}
         try { handCardRecognizer.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
