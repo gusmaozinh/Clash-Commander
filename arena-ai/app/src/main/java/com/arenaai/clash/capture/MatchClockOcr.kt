@@ -69,7 +69,7 @@ class MatchClockOcr {
 
             // ML Kit has read the Clash Royale clock "2:30" as "P-30" in
             // the user's actual capture. Repair only this clock-shaped pattern.
-            normalized = normalized.replace(Regex("^[Pp]-"), "2:")
+            normalized = normalized.replace(Regex("^[Pp][:-]"), "2:")
             normalized = normalized.replace(Regex("^([0-3])-(\\d{2})$"), "$1:$2")
 
             val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(normalized) ?: return null
