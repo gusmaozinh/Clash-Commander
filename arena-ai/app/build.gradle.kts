@@ -12,7 +12,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    sourceSets.getByName("main").assets.srcDir(rootProject.file("app/src/main/assets"))
+    // Reuse the existing offline card classifier and its labels from the repository app.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("../app/src/main/assets"))
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
