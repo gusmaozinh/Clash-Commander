@@ -34,13 +34,19 @@ class MatchClockOcr {
                             return@flatMap emptyList()
                         }
 
-                        val lineCandidate = parseRemainingSeconds(line.text)?.let { remaining ->
-                            Candidate(
-                                remainingSeconds = remaining,
-                                elapsedSeconds = 180 - remaining,
-                                confidence = line.confidence ?: 0.70f
-                            )
-                        }
+                        // Some Android resolutions split the timer into separate OCR
+                        // elements (for example "2", ":" and "58"). Parse both the
+                        // complete line and the concatenated elements.
+                        val combinedText = line.elements.joinToString("") { it.text }
+                        val lineCandidate = listOf(line.text, combinedText)
+                            .mapNotNull { raw -> parseRemainingSeconds(raw)?.let { remaining ->
+                                Candidate(
+                                    remainingSeconds = remaining,
+                                    elapsedSeconds = 180 - remaining,
+                                    confidence = line.confidence ?: 0.70f
+                                )
+                            } }
+                            .maxByOrNull { it.confidence }
                         val elementCandidates = line.elements.mapNotNull { element ->
                             val remaining = parseRemainingSeconds(element.text) ?: return@mapNotNull null
                             Candidate(
@@ -72,7 +78,11 @@ class MatchClockOcr {
             normalized = normalized.replace(Regex("^[Pp][:-]"), "2:")
             normalized = normalized.replace(Regex("^([0-3])-(\\d{2})$"), "$1:$2")
 
-            val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(normalized) ?: return null
+            // OCR may include neighboring labels or punctuation. Accept only
+            // a clock-shaped mm:ss token, not arbitrary digits.
+            val match = Regex("(?<!\\d)([0-3]?):([0-5]\\d)(?!\\d)").find(normalized)
+                ?: Regex("(?<!\\d)([0-3]?)-([0-5]\\d)(?!\\d)").find(normalized)
+                ?: return null
             val minutes = match.groupValues[1].toIntOrNull() ?: return null
             val seconds = match.groupValues[2].toIntOrNull() ?: return null
             if (seconds !in 0..59) return null
