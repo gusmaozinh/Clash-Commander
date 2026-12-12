@@ -15,10 +15,10 @@ class EnemyUnitDeploymentTrackerTest {
             listOf(EnemyUnitDetection("hog_rider", 0.88f, 16f, 11f)), 2_000L
         )
 
-        assertEquals(1, first.size)
-        assertEquals("hog-rider", first.single().cardLabel)
-        assertEquals(4, first.single().elixirCost)
-        assertTrue(moved.isEmpty())
+        assertTrue(first.isEmpty())
+        assertEquals(1, moved.size)
+        assertEquals("hog-rider", moved.single().cardLabel)
+        assertEquals(4, moved.single().elixirCost)
     }
 
     @Test
@@ -42,13 +42,14 @@ class EnemyUnitDeploymentTrackerTest {
     @Test
     fun twoArchersFromOneDeploymentAreCountedAsOneCard() {
         val tracker = EnemyUnitDeploymentTracker()
-        val plays = tracker.process(
-            listOf(
-                EnemyUnitDetection("archer", 0.93f, 8f, 12f),
-                EnemyUnitDetection("archer", 0.90f, 15f, 12f)
-            ), 1_000L
+        val detections = listOf(
+            EnemyUnitDetection("archer", 0.93f, 8f, 12f),
+            EnemyUnitDetection("archer", 0.90f, 15f, 12f)
         )
-        assertEquals(1, plays.size)
-        assertEquals(3, plays.single().elixirCost)
+        val firstFrame = tracker.process(detections, 1_000L)
+        val confirmedFrame = tracker.process(detections, 1_200L)
+        assertTrue(firstFrame.isEmpty())
+        assertEquals(1, confirmedFrame.size)
+        assertEquals(3, confirmedFrame.single().elixirCost)
     }
 }
