@@ -51,6 +51,7 @@ class EnemyUnitDeploymentTracker(
         "giant" to ("giant" to 5),
         "giant_skeleton" to ("giant-skeleton" to 6),
         "golden_knight" to ("golden-knight" to 4),
+        "hog_rider" to ("hog-rider" to 4),
         "hunter" to ("hunter" to 4),
         "ice_golem" to ("ice-golem" to 2),
         "ice_spirit" to ("ice-spirit" to 1),
