@@ -23,6 +23,8 @@ dependencies {
     // Bundled on-device OCR; no cloud key or network request is required.
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("org.pytorch:pytorch_android_lite:2.1.0")
+    // ONNX Runtime for offline object detection on Android.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     testImplementation("junit:junit:4.13.2")
 }
 kotlin {
