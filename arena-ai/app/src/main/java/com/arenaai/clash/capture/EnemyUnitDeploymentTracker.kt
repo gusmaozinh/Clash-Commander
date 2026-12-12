@@ -16,7 +16,8 @@ class EnemyUnitDeploymentTracker(
         val unit: String,
         var x: Float,
         var y: Float,
-        var lastSeenMs: Long
+        var lastSeenMs: Long,
+        var consecutiveHits: Int
     )
 
     private val tracks = mutableListOf<Track>()
@@ -102,7 +103,7 @@ class EnemyUnitDeploymentTracker(
 
         // The opponent's deployment half is the upper half of the arena.
         for (detection in detections.sortedByDescending { it.confidence }) {
-            if (detection.gridY >= 32f) continue
+            if (detection.gridY >= 32f || detection.confidence < MIN_DEPLOYMENT_CONFIDENCE) continue
             val card = cardByUnit[detection.unit] ?: continue
             val existing = tracks.asSequence()
                 .filter { it.unit == detection.unit && it !in seenThisFrame }
@@ -119,22 +120,32 @@ class EnemyUnitDeploymentTracker(
                 existing.x = detection.gridX
                 existing.y = detection.gridY
                 existing.lastSeenMs = nowMs
+                existing.consecutiveHits += 1
+                if (existing.consecutiveHits == REQUIRED_CONFIRMATION_FRAMES) {
+                    val (cardLabel, cost) = card
+                    val last = lastCardEvent[cardLabel]
+                    if (last == null || (nowMs >= last && nowMs - last >= sameCardBurstMs)) {
+                        plays.add(Play(cardLabel, cost, nowMs))
+                        lastCardEvent[cardLabel] = nowMs
+                    }
+                }
                 seenThisFrame.add(existing)
                 continue
             }
 
-            val (cardLabel, cost) = card
-            val last = lastCardEvent[cardLabel]
-            if (last == null || (nowMs >= last && nowMs - last >= sameCardBurstMs)) {
-                plays.add(Play(cardLabel, cost, nowMs))
-                lastCardEvent[cardLabel] = nowMs
-            }
-            val newTrack = Track(detection.unit, detection.gridX, detection.gridY, nowMs)
+            // First sighting is only a candidate. Confirm it in a later frame
+            // before subtracting elixir, reducing one-frame vision false positives.
+            val newTrack = Track(detection.unit, detection.gridX, detection.gridY, nowMs, 1)
             tracks.add(newTrack)
             seenThisFrame.add(newTrack)
         }
         lastCardEvent.entries.removeAll { nowMs - it.value > 8_000L }
         return plays
+    }
+
+    companion object {
+        private const val MIN_DEPLOYMENT_CONFIDENCE = 0.68f
+        private const val REQUIRED_CONFIRMATION_FRAMES = 2
     }
 
     @Synchronized
