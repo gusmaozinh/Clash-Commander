@@ -11,8 +11,7 @@ class EnemyElixirTracker(
     private val singleElixirMs: Long = 2_800L,
     private val doubleElixirMs: Long = 1_400L,
     private val tripleElixirMs: Long = 900L,
-    private val regenerationDelayMs: Long = 2_800L,
-    private val startingElixir: Double = 7.0
+    private val startingElixir: Double = 5.0
 ) {
     data class Estimate(
         val amount: Double,
@@ -115,7 +114,7 @@ class EnemyElixirTracker(
 
     @Synchronized
     fun reset() {
-        amount = 5.0
+        amount = startingElixir
         lastUpdateAt = 0L
         lastMatchElapsedMs = 0L
         observedPlays = 0
@@ -138,7 +137,7 @@ class EnemyElixirTracker(
         fun overlap(start: Long, end: Long): Long =
             (minOf(safeMatchTime, end) - maxOf(lastMatchElapsedMs, start)).coerceAtLeast(0L)
 
-        val singleMs = overlap(regenerationDelayMs, 120_000L)
+        val singleMs = overlap(0L, 120_000L)
         val doubleMs = overlap(120_000L, 180_000L)
         val tripleMs = overlap(180_000L, Long.MAX_VALUE)
         val regenerated = singleMs.toDouble() / singleElixirMs +
