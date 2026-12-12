@@ -15,6 +15,14 @@ class MatchClockOcrTest {
     }
 
     @Test
+    fun repairsClockCharactersMisreadByOcr() {
+        // Observed in the user's diagnostic: the clock 2:30 was read as P-30.
+        assertEquals(150, MatchClockOcr.parseRemainingSeconds("P-30"))
+        assertEquals(150, MatchClockOcr.parseRemainingSeconds("P:30"))
+        assertEquals(150, MatchClockOcr.parseRemainingSeconds("2-30"))
+    }
+
+    @Test
     fun rejectsTextOutsideStandardCountdownRange() {
         assertNull(MatchClockOcr.parseRemainingSeconds("3:01"))
         assertNull(MatchClockOcr.parseRemainingSeconds("2:75"))
