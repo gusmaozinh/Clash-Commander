@@ -88,6 +88,29 @@ class EnemyElixirTracker(
         return snapshot(now)
     }
 
+    /**
+     * Re-anchor the match clock without awarding elixir for the gap between
+     * the capture-relative clock and the first trusted OCR reading.
+     *
+     * The current estimate is preserved; only the time origin is changed.
+     */
+    @Synchronized
+    fun rebaseMatchClock(
+        matchElapsedMillis: Long,
+        now: Long = System.currentTimeMillis()
+    ) {
+        val safeMatchTime = matchElapsedMillis.coerceAtLeast(0L)
+        if (!initialized) {
+            startMatch(now)
+        }
+        // Never move the logical clock backwards. Most importantly, do not
+        // call advanceMillis here: a late OCR correction must not create a
+        // sudden regeneration jump (for example, 0 -> 6 elixir).
+        lastMatchElapsedMs = maxOf(lastMatchElapsedMs, safeMatchTime)
+        lastUpdateAt = now
+        initialized = true
+    }
+
     @Synchronized
     fun reset() {
         amount = 5.0
