@@ -10,7 +10,9 @@ package com.arenaai.clash.engine
 class EnemyElixirTracker(
     private val singleElixirMs: Long = 2_800L,
     private val doubleElixirMs: Long = 1_400L,
-    private val tripleElixirMs: Long = 900L
+    private val tripleElixirMs: Long = 900L,
+    private val regenerationDelayMs: Long = 2_800L,
+    private val startingElixir: Double = 7.0
 ) {
     data class Estimate(
         val amount: Double,
@@ -19,7 +21,7 @@ class EnemyElixirTracker(
         val lastUpdatedAt: Long
     )
 
-    private var amount = 5.0
+    private var amount = startingElixir
     private var lastUpdateAt = 0L
     private var lastMatchElapsedMs = 0L
     private var observedPlays = 0
@@ -31,7 +33,7 @@ class EnemyElixirTracker(
 
     @Synchronized
     fun startMatch(now: Long = System.currentTimeMillis()) {
-        amount = 5.0
+        amount = startingElixir
         lastUpdateAt = now
         lastMatchElapsedMs = 0L
         observedPlays = 0
@@ -136,7 +138,7 @@ class EnemyElixirTracker(
         fun overlap(start: Long, end: Long): Long =
             (minOf(safeMatchTime, end) - maxOf(lastMatchElapsedMs, start)).coerceAtLeast(0L)
 
-        val singleMs = overlap(0L, 120_000L)
+        val singleMs = overlap(regenerationDelayMs, 120_000L)
         val doubleMs = overlap(120_000L, 180_000L)
         val tripleMs = overlap(180_000L, Long.MAX_VALUE)
         val regenerated = singleMs.toDouble() / singleElixirMs +
