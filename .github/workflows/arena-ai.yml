@@ -32,6 +32,16 @@ jobs:
             https://huggingface.co/PBatch23888/clashroyale/resolve/main/units_tiles.onnx \
             -o arena-ai/app/src/main/assets/units_tiles.onnx
           test "$(stat -c%s arena-ai/app/src/main/assets/units_tiles.onnx)" -gt 4000000
+      - name: Inspect detector model inputs and outputs
+        run: |
+          python3 -m pip install --quiet onnxruntime
+          python3 - <<'PY'
+          import onnxruntime as ort
+          p = "arena-ai/app/src/main/assets/units_tiles.onnx"
+          s = ort.InferenceSession(p, providers=["CPUExecutionProvider"])
+          for x in s.get_inputs(): print("INPUT", x.name, x.shape, x.type)
+          for x in s.get_outputs(): print("OUTPUT", x.name, x.shape, x.type)
+          PY
       - name: Run Arena AI unit tests
         run: ./gradlew -p arena-ai --no-daemon testDebugUnitTest
       - name: Build independent Android app
