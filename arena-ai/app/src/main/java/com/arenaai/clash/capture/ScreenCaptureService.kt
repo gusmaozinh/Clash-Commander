@@ -372,7 +372,7 @@ class ScreenCaptureService : Service() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(progress, LinearLayout.LayoutParams(0, dp(13), 1f))
-                    addView(amount, LinearLayout.LayoutParams(dp(62), dp(28)))
+                    addView(amount, LinearLayout.LayoutParams(dp(88), dp(28)))
                 }
                 val panel = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
