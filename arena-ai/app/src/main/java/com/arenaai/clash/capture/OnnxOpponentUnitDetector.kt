@@ -32,9 +32,15 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
 
     @Synchronized
     fun detect(frame: Bitmap): List<EnemyUnitDetection> {
-        val cropTop = (frame.height * 0.05f).toInt().coerceIn(0, frame.height - 1)
-        val cropBottom = (frame.height * 0.80f).toInt().coerceIn(cropTop + 1, frame.height)
-        val arena = Bitmap.createBitmap(frame, 0, cropTop, frame.width, cropBottom - cropTop)
+        // Upstream UNIT_VIEW_BOX=(8,33,360,513) on a 368x652 portrait
+        // screenshot. Scale those exact normalized bounds to this capture.
+        val cropLeft = (frame.width * (8f / 368f)).toInt().coerceIn(0, frame.width - 1)
+        val cropTop = (frame.height * (33f / 652f)).toInt().coerceIn(0, frame.height - 1)
+        val cropRight = (frame.width * (360f / 368f)).toInt().coerceIn(cropLeft + 1, frame.width)
+        val cropBottom = (frame.height * (513f / 652f)).toInt().coerceIn(cropTop + 1, frame.height)
+        val arena = Bitmap.createBitmap(
+            frame, cropLeft, cropTop, cropRight - cropLeft, cropBottom - cropTop
+        )
         val resized = Bitmap.createScaledBitmap(arena, INPUT_WIDTH, INPUT_HEIGHT, true)
         if (arena !== frame) arena.recycle()
         if (resized !== arena) resized.let { /* owned until finally */ }
@@ -124,8 +130,8 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
 
     companion object {
         private const val MODEL_FILE = "units_tiles.onnx"
-        private const val INPUT_WIDTH = 368
-        private const val INPUT_HEIGHT = 489
+        private const val INPUT_WIDTH = 352
+        private const val INPUT_HEIGHT = 480
         private const val GRID_W = 36
         private const val GRID_H = 64
         private const val CONFIDENCE_THRESHOLD = 0.40f
