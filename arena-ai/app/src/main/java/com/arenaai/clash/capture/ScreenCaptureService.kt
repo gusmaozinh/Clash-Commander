@@ -45,6 +45,7 @@ class ScreenCaptureService : Service() {
     private val matchClockOcr = MatchClockOcr()
     private val enemyElixirTracker = EnemyElixirTracker()
     private var lastOcrAt = 0L
+    private var lastOpponentAnalysisAt = 0L
     private var lastFrameAnalysisAt = 0L
     private var overlayView: LinearLayout? = null
     private var overlayProgress: ProgressBar? = null
@@ -164,45 +165,57 @@ class ScreenCaptureService : Service() {
                         lastFrameAnalysisAt = now
                         frameAnalyzer.analyze(image)
                     } else null
-                    if (now - lastOcrAt >= 1800L) {
-                        lastOcrAt = now
+                    val analyzeOpponentNow = now - lastOpponentAnalysisAt >= OPPONENT_ANALYSIS_INTERVAL_MS
+                    val runClockOcrNow = now - lastOcrAt >= OCR_INTERVAL_MS
+                    if (analyzeOpponentNow || runClockOcrNow) {
+                        if (analyzeOpponentNow) lastOpponentAnalysisAt = now
+                        if (runClockOcrNow) lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
-                            val activity = opponentActivityDetector.analyze(bitmap)
-                            if (activity != null) {
-                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                    .putString(KEY_OPPONENT_ACTIVITY, "Mudança visual detectada: ${activity.changedCells} áreas (${activity.zones.joinToString(", ")})")
-                                    .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
-                                    .apply()
-                            }
-                            matchClockOcr.recognize(bitmap) { clock, recognizedText ->
-                                try {
-                                    val at = System.currentTimeMillis()
-                                    val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                        .putString(KEY_MATCH_OCR_TEXT, recognizedText)
-                                    if (clock != null) {
-                                        edit.putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
-                                            .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
-                                            .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
-                                            .putLong(KEY_MATCH_CLOCK_AT, at)
-                                        if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                            // Anchor the visible game clock to monotonic device time.
-                                            // The ticker keeps the bar moving between OCR frames.
-                                            lastTrustedMatchElapsedSeconds = clock.elapsedSeconds
-                                            lastTrustedClockRealtimeMs = SystemClock.elapsedRealtime()
-                                            hasTrustedMatchClock = true
-                                            val estimate = enemyElixirTracker.current(clock.elapsedSeconds, at)
-                                            updateElixirOverlay(estimate.amount.toFloat())
-                                            edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
-                                                .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
-                                                .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
-                                                .putLong(KEY_ENEMY_ELIXIR_AT, at)
-                                        }
-                                    }
-                                    edit.apply()
-                                } finally {
-                                    bitmap.recycle()
+                            // Sample arena activity more often than OCR so short deployments
+                            // are less likely to disappear between two clock readings.
+                            if (analyzeOpponentNow) {
+                                val activity = opponentActivityDetector.analyze(bitmap, now)
+                                if (activity != null) {
+                                    val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                                    val count = prefs.getInt(KEY_OPPONENT_VISUAL_EVENTS, 0) + 1
+                                    prefs.edit()
+                                        .putString(KEY_OPPONENT_ACTIVITY, "Mudança visual na metade rival: ${activity.changedCells} áreas (${activity.zones.joinToString(", ")})")
+                                        .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
+                                        .putInt(KEY_OPPONENT_VISUAL_EVENTS, count)
+                                        .apply()
                                 }
+                            }
+                            if (runClockOcrNow) {
+                                matchClockOcr.recognize(bitmap) { clock, recognizedText ->
+                                    try {
+                                        val at = System.currentTimeMillis()
+                                        val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                            .putString(KEY_MATCH_OCR_TEXT, recognizedText)
+                                        if (clock != null) {
+                                            edit.putInt(KEY_MATCH_REMAINING_SECONDS, clock.remainingSeconds)
+                                                .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
+                                                .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
+                                                .putLong(KEY_MATCH_CLOCK_AT, at)
+                                            if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
+                                                lastTrustedMatchElapsedSeconds = clock.elapsedSeconds
+                                                lastTrustedClockRealtimeMs = SystemClock.elapsedRealtime()
+                                                hasTrustedMatchClock = true
+                                                val estimate = enemyElixirTracker.current(clock.elapsedSeconds, at)
+                                                updateElixirOverlay(estimate.amount.toFloat())
+                                                edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
+                                                    .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
+                                                    .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
+                                                    .putLong(KEY_ENEMY_ELIXIR_AT, at)
+                                            }
+                                        }
+                                        edit.apply()
+                                    } finally {
+                                        bitmap.recycle()
+                                    }
+                                }
+                            } else {
+                                bitmap.recycle()
                             }
                         }
                     }
@@ -501,7 +514,10 @@ class ScreenCaptureService : Service() {
         const val KEY_MOVE_SUGGESTION = "move_suggestion"
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
+        const val KEY_OPPONENT_VISUAL_EVENTS = "opponent_visual_events"
         private const val MIN_CLOCK_CONFIDENCE = 0.65f
+        private const val OPPONENT_ANALYSIS_INTERVAL_MS = 350L
+        private const val OCR_INTERVAL_MS = 1800L
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
