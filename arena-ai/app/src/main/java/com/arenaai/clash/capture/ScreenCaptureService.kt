@@ -68,7 +68,7 @@ class ScreenCaptureService : Service() {
                 val elapsedMs = lastTrustedMatchElapsedSeconds * 1_000L + sinceClock
                 val now = System.currentTimeMillis()
                 val estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, now)
-                updateElixirOverlay(estimate.amount.toFloat())
+                updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
                     .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
@@ -361,8 +361,16 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun updateElixirOverlay(amount: Float) {
+    private fun updateElixirOverlay(amount: Float, observedPlays: Int) {
         mainHandler.post {
+            // Without at least one positively identified opponent card, the
+            // regenerated-only value is not a real estimate of their elixir.
+            // Keep the overlay honest instead of displaying a misleading 10/10.
+            if (observedPlays <= 0) {
+                overlayProgress?.progress = 0
+                overlayAmount?.text = "-- / 10"
+                return@post
+            }
             val safeAmount = amount.coerceIn(0f, 10f)
             overlayProgress?.progress = (safeAmount * 100f).toInt()
             overlayAmount?.text = String.format(
