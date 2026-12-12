@@ -48,6 +48,23 @@ class EnemyElixirTrackerTest {
         assertEquals(1_000.0 / 1_400.0, estimate.amount, 0.001)
     }
 
+
+    @Test
+    fun appliesTripleElixirRateDuringOvertime() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+        tracker.current(matchElapsedSeconds = 180, now = 180_000L)
+        tracker.recordOpponentPlay(
+            elixirCost = 10,
+            matchElapsedSeconds = 180,
+            now = 180_000L
+        )
+
+        val estimate = tracker.current(matchElapsedSeconds = 181, now = 181_000L)
+
+        assertEquals(1_000.0 / 900.0, estimate.amount, 0.001)
+    }
+
     @Test
     fun repeatedMatchClockReadingDoesNotRegenerateAgain() {
         val tracker = EnemyElixirTracker()
