@@ -253,10 +253,22 @@ class ScreenCaptureService : Service() {
                                                 .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
                                                 .putLong(KEY_MATCH_CLOCK_AT, at)
                                             if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                                lastTrustedMatchElapsedSeconds = clock.elapsedSeconds
-                                                lastTrustedClockRealtimeMs = SystemClock.elapsedRealtime()
+                                                val clockRealtimeNow = SystemClock.elapsedRealtime()
+                                                if (!hasTrustedMatchClock) {
+                                                    // The detector may already have used capture-relative time.
+                                                    // Re-anchor without regenerating the elapsed gap, otherwise
+                                                    // the first OCR clock can make the estimate jump suddenly.
+                                                    enemyElixirTracker.rebaseMatchClock(
+                                                        clock.elapsedSeconds.coerceAtLeast(0) * 1_000L,
+                                                        at
+                                                    )
+                                                }
+                                                lastTrustedMatchElapsedSeconds = clock.elapsedSeconds.coerceAtLeast(0)
+                                                lastTrustedClockRealtimeMs = clockRealtimeNow
                                                 hasTrustedMatchClock = true
-                                                val estimate = enemyElixirTracker.current(clock.elapsedSeconds, at)
+                                                val estimate = enemyElixirTracker.current(
+                                                    lastTrustedMatchElapsedSeconds, at
+                                                )
                                                 updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
                                                 edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
                                                     .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
