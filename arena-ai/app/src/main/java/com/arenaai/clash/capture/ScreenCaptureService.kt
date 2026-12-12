@@ -18,6 +18,7 @@ import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.os.Looper
+import android.os.SystemClock
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -50,6 +51,33 @@ class ScreenCaptureService : Service() {
     private var overlayAmount: TextView? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastTrustedMatchElapsedSeconds = 0
+    private var lastTrustedClockRealtimeMs = 0L
+    private var hasTrustedMatchClock = false
+    private var elixirTickerRunning = false
+
+    // Keep the overlay responsive between OCR readings. Extrapolation is capped
+    // so a failed/stale clock read cannot make the estimate drift indefinitely.
+    private val elixirTicker = object : Runnable {
+        override fun run() {
+            if (!elixirTickerRunning || isStopping) return
+            if (hasTrustedMatchClock) {
+                val sinceClock = (SystemClock.elapsedRealtime() - lastTrustedClockRealtimeMs)
+                    .coerceIn(0L, 4_000L)
+                val elapsed = lastTrustedMatchElapsedSeconds + (sinceClock / 1_000L).toInt()
+                val now = System.currentTimeMillis()
+                val estimate = enemyElixirTracker.current(elapsed, now)
+                updateElixirOverlay(estimate.amount.toFloat())
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
+                    .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
+                    .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
+                    .putLong(KEY_ENEMY_ELIXIR_AT, now)
+                    .apply()
+            }
+            mainHandler.postDelayed(this, 500L)
+        }
+    }
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -111,6 +139,10 @@ class ScreenCaptureService : Service() {
         // Card models and tactical processing remain disabled.
         showElixirOverlay()
         enemyElixirTracker.startMatch()
+        hasTrustedMatchClock = false
+        lastTrustedMatchElapsedSeconds = 0
+        lastTrustedClockRealtimeMs = 0L
+        startElixirTicker()
         val metrics = resources.displayMetrics
         val sourceWidth = metrics.widthPixels.coerceAtLeast(1)
         val sourceHeight = metrics.heightPixels.coerceAtLeast(1)
@@ -154,6 +186,11 @@ class ScreenCaptureService : Service() {
                                             .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
                                             .putLong(KEY_MATCH_CLOCK_AT, at)
                                         if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
+                                            // Anchor the visible game clock to monotonic device time.
+                                            // The ticker keeps the bar moving between OCR frames.
+                                            lastTrustedMatchElapsedSeconds = clock.elapsedSeconds
+                                            lastTrustedClockRealtimeMs = SystemClock.elapsedRealtime()
+                                            hasTrustedMatchClock = true
                                             val estimate = enemyElixirTracker.current(clock.elapsedSeconds, at)
                                             updateElixirOverlay(estimate.amount.toFloat())
                                             edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
@@ -216,6 +253,18 @@ class ScreenCaptureService : Service() {
             .putBoolean(KEY_CAPTURE_ACTIVE, true)
             .putLong(KEY_FRAME_COUNT, 0L)
             .apply()
+    }
+
+    private fun startElixirTicker() {
+        if (elixirTickerRunning) return
+        elixirTickerRunning = true
+        mainHandler.removeCallbacks(elixirTicker)
+        mainHandler.post(elixirTicker)
+    }
+
+    private fun stopElixirTicker() {
+        elixirTickerRunning = false
+        mainHandler.removeCallbacks(elixirTicker)
     }
 
     private fun showElixirOverlay() {
@@ -355,6 +404,8 @@ class ScreenCaptureService : Service() {
     private fun stopCapture() {
         if (isStopping) return
         isStopping = true
+        stopElixirTicker()
+        hasTrustedMatchClock = false
         removeElixirOverlay()
         opponentActivityDetector.reset()
         try { matchClockOcr.close() } catch (_: Exception) {}
