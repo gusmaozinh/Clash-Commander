@@ -108,6 +108,24 @@ class EnemyElixirTrackerTest {
         assertEquals(10.0, estimate.amount, 0.001)
     }
 
+
+    @Test
+    fun firstTrustedOcrClockRebasesWithoutSuddenElixirJump() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+
+        val beforeOcr = tracker.currentAtElapsedMillis(10_000L, now = 10_000L)
+        tracker.rebaseMatchClock(matchElapsedMillis = 60_000L, now = 10_000L)
+
+        val immediatelyAfterRebase =
+            tracker.currentAtElapsedMillis(60_000L, now = 10_000L)
+        assertEquals(beforeOcr.amount, immediatelyAfterRebase.amount, 0.001)
+
+        val oneSecondLater =
+            tracker.currentAtElapsedMillis(61_000L, now = 11_000L)
+        assertEquals(beforeOcr.amount + 1_000.0 / 2_800.0, oneSecondLater.amount, 0.001)
+    }
+
     @Test
     fun resetReturnsTrackerToUninitializedState() {
         val tracker = EnemyElixirTracker()
