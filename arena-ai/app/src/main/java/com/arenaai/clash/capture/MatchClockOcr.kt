@@ -7,7 +7,8 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /**
  * Reads the visible standard match countdown.
- * A parsed clock string is the primary validation; ML Kit confidence can be null.
+ * OCR on the Clash Royale clock can confuse the digit 2 with P and the
+ * separator ':' with '-'; parsing is deliberately limited to clock-shaped text.
  */
 class MatchClockOcr {
     data class Candidate(
@@ -26,8 +27,10 @@ class MatchClockOcr {
                         val bounds = line.boundingBox ?: return@flatMap emptyList()
                         val centerX = bounds.exactCenterX() / bitmap.width
                         val centerY = bounds.exactCenterY() / bitmap.height
-                        // Allow for device aspect ratios and small OCR bounding-box shifts.
-                        if (centerX !in 0.25f..0.75f || centerY !in 0.0f..0.25f) {
+
+                        // The clock is near the top, but its bounding box varies with
+                        // device aspect ratio, scaling and OCR segmentation.
+                        if (centerX !in 0.10f..0.90f || centerY !in 0.0f..0.45f) {
                             return@flatMap emptyList()
                         }
 
@@ -57,9 +60,18 @@ class MatchClockOcr {
     fun close() = recognizer.close()
 
     companion object {
-        /** Accepts only the regular 3-minute countdown format, e.g. 2:59 or 0:07. */
+        /** Accepts the regular 3-minute countdown, including common OCR confusions. */
         fun parseRemainingSeconds(rawText: String): Int? {
-            val normalized = rawText.trim().replace('：', ':').replace(" ", "")
+            var normalized = rawText.trim()
+                .replace('：', ':')
+                .replace(" ", "")
+                .replace("\\n", "")
+
+            // ML Kit has read the Clash Royale clock "2:30" as "P-30" in
+            // the user's actual capture. Repair only this clock-shaped pattern.
+            normalized = normalized.replace(Regex("^[Pp]-"), "2:")
+            normalized = normalized.replace(Regex("^([0-3])-(\\d{2})$"), "$1:$2")
+
             val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(normalized) ?: return null
             val minutes = match.groupValues[1].toIntOrNull() ?: return null
             val seconds = match.groupValues[2].toIntOrNull() ?: return null
