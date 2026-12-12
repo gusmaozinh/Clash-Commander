@@ -17,8 +17,8 @@ import java.nio.ByteOrder
 data class EnemyUnitDetection(
     val unit: String,
     val confidence: Float,
-    val gridX: Int,
-    val gridY: Int
+    val gridX: Float,
+    val gridY: Float
 )
 
 class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
@@ -58,38 +58,55 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
             try {
                 val inputName = session.inputNames.first()
                 session.run(mapOf(inputName to tensor)).use { result ->
-                    val output = result[0].value as OnnxTensor
-                    val shape = output.info.shape
+                    val probabilityTensor = result.get("tile_probs").orElseThrow() as OnnxTensor
+                    val offsetTensor = result.get("foot_offsets").orElseThrow() as OnnxTensor
+                    val shape = probabilityTensor.info.shape
                     require(shape.size == 4 && shape[1] >= UNIT_NAMES.size * 2 && shape[2] == GRID_H.toLong() && shape[3] == GRID_W.toLong()) {
                         "Formato inesperado do detector: ${shape.contentToString()}"
                     }
-                    val values = output.floatBuffer
+                    require(offsetTensor.info.shape.contentEquals(longArrayOf(1, 2, GRID_H.toLong(), GRID_W.toLong()))) {
+                        "Formato inesperado de foot_offsets: ${offsetTensor.info.shape.contentToString()}"
+                    }
+                    val values = probabilityTensor.floatBuffer
+                    val offsets = offsetTensor.floatBuffer
                     val detections = ArrayList<EnemyUnitDetection>()
                     val planeSize = GRID_H * GRID_W
                     for (unitIndex in UNIT_NAMES.indices) {
-                        val enemyChannel = unitIndex * 2 + 1
-                        val channelOffset = enemyChannel * planeSize
+                        val channelOffset = (unitIndex * 2 + 1) * planeSize
+                        val classCandidates = ArrayList<EnemyUnitDetection>()
                         for (gy in 0 until GRID_H) {
                             for (gx in 0 until GRID_W) {
-                                val index = channelOffset + gy * GRID_W + gx
-                                val confidence = values.get(index)
+                                val index = gy * GRID_W + gx
+                                val confidence = values.get(channelOffset + index)
                                 if (confidence < CONFIDENCE_THRESHOLD) continue
-                                // Keep only local peaks to suppress adjacent activations for one troop.
                                 var isPeak = true
                                 for (dy in -1..1) for (dx in -1..1) {
                                     if (dx == 0 && dy == 0) continue
                                     val nx = gx + dx
                                     val ny = gy + dy
-                                    if (nx in 0 until GRID_W && ny in 0 until GRID_H) {
-                                        val neighbor = values.get(channelOffset + ny * GRID_W + nx)
-                                        if (neighbor > confidence) isPeak = false
-                                    }
+                                    if (nx in 0 until GRID_W && ny in 0 until GRID_H &&
+                                        values.get(channelOffset + ny * GRID_W + nx) > confidence
+                                    ) isPeak = false
                                 }
-                                if (isPeak) detections.add(
-                                    EnemyUnitDetection(UNIT_NAMES[unitIndex], confidence, gx, gy)
+                                if (!isPeak) continue
+                                // The model predicts the troop's feet as offsets in half-tile cells.
+                                val footRow = gy + offsets.get(index)
+                                val footCol = gx + offsets.get(planeSize + index)
+                                classCandidates.add(
+                                    EnemyUnitDetection(UNIT_NAMES[unitIndex], confidence, footCol, footRow)
                                 )
                             }
                         }
+                        // Merge neighbouring activations that point to the same troop foot.
+                        val kept = ArrayList<EnemyUnitDetection>()
+                        for (candidate in classCandidates.sortedByDescending { it.confidence }) {
+                            if (kept.none {
+                                val dx = it.gridX - candidate.gridX
+                                val dy = it.gridY - candidate.gridY
+                                dx * dx + dy * dy <= MERGE_RADIUS_CELLS * MERGE_RADIUS_CELLS
+                            }) kept.add(candidate)
+                        }
+                        detections.addAll(kept)
                     }
                     return detections
                 }
@@ -112,6 +129,7 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
         private const val GRID_W = 36
         private const val GRID_H = 64
         private const val CONFIDENCE_THRESHOLD = 0.40f
+        private const val MERGE_RADIUS_CELLS = 1.2f
 
         // Class order is the upstream DETECTOR_UNITS order; channels are [ally, enemy].
         val UNIT_NAMES = listOf(
