@@ -40,6 +40,20 @@ class EnemyElixirTracker(
         initialized = true
     }
 
+    /**
+     * Records a positively identified opponent card using the classifier's label.
+     * Unknown labels are ignored instead of subtracting a guessed cost.
+     */
+    @Synchronized
+    fun recordOpponentPlay(
+        modelCardLabel: String,
+        matchElapsedSeconds: Int,
+        now: Long = System.currentTimeMillis()
+    ): Estimate? {
+        val cost = CardElixirCosts.costFor(modelCardLabel) ?: return null
+        return recordOpponentPlay(cost, matchElapsedSeconds, now)
+    }
+
     /** Call only after vision positively identifies an opponent card and its cost. */
     @Synchronized
     fun recordOpponentPlay(
