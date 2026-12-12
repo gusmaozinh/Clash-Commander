@@ -65,9 +65,9 @@ class ScreenCaptureService : Service() {
             if (hasTrustedMatchClock) {
                 val sinceClock = (SystemClock.elapsedRealtime() - lastTrustedClockRealtimeMs)
                     .coerceIn(0L, 4_000L)
-                val elapsed = lastTrustedMatchElapsedSeconds + (sinceClock / 1_000L).toInt()
+                val elapsedMs = lastTrustedMatchElapsedSeconds * 1_000L + sinceClock
                 val now = System.currentTimeMillis()
-                val estimate = enemyElixirTracker.current(elapsed, now)
+                val estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, now)
                 updateElixirOverlay(estimate.amount.toFloat())
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
