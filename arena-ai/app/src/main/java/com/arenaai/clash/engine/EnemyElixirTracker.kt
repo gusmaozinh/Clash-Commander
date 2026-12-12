@@ -108,8 +108,10 @@ class EnemyElixirTracker(
             (minOf(intervalEnd, end) - maxOf(intervalStart, start)).coerceAtLeast(0L)
 
         val singleMs = overlap(0L, 120_000L)
-        val doubleMs = overlap(120_000L, 240_000L)
-        val tripleMs = overlap(240_000L, Long.MAX_VALUE)
+        // Standard match: 1x for the first 2 minutes, 2x for the final
+        // regulation minute, then 3x during overtime (elapsed >= 180s).
+        val doubleMs = overlap(120_000L, 180_000L)
+        val tripleMs = overlap(180_000L, Long.MAX_VALUE)
 
         val regenerated = singleMs.toDouble() / singleElixirMs +
             doubleMs.toDouble() / doubleElixirMs +
