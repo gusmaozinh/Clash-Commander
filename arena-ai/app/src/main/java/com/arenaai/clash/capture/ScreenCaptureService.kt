@@ -202,7 +202,7 @@ class ScreenCaptureService : Service() {
                                                 lastTrustedClockRealtimeMs = SystemClock.elapsedRealtime()
                                                 hasTrustedMatchClock = true
                                                 val estimate = enemyElixirTracker.current(clock.elapsedSeconds, at)
-                                                updateElixirOverlay(estimate.amount.toFloat())
+                                                updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
                                                 edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
                                                     .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
                                                     .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
