@@ -66,10 +66,10 @@ class ScreenCaptureService : Service() {
     private val elixirTicker = object : Runnable {
         override fun run() {
             if (!elixirTickerRunning || isStopping) return
-            if (hasTrustedMatchClock) {
-                val sinceClock = (SystemClock.elapsedRealtime() - lastTrustedClockRealtimeMs)
-                    .coerceIn(0L, 4_000L)
-                val elapsedMs = lastTrustedMatchElapsedSeconds * 1_000L + sinceClock
+            if (captureStartedRealtimeMs > 0L) {
+                // Use one monotonic clock for both regeneration and card events.
+                // OCR is diagnostic only: a misread must never jump the elixir total.
+                val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
                 val now = System.currentTimeMillis()
                 val estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, now)
                 updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
@@ -206,12 +206,7 @@ class ScreenCaptureService : Service() {
                                         val detections = detector.detect(bitmap)
                                         val deployments = enemyUnitDeploymentTracker.process(detections, now)
                                         if (deployments.isNotEmpty()) {
-                                            val elapsedMs = if (hasTrustedMatchClock) {
-                                                lastTrustedMatchElapsedSeconds * 1_000L +
-                                                    (SystemClock.elapsedRealtime() - lastTrustedClockRealtimeMs).coerceAtLeast(0L)
-                                            } else {
-                                                (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
-                                            }
+                                            val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
                                             var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, now)
                                             deployments.forEach { play ->
                                                 estimate = enemyElixirTracker.recordOpponentPlayAtElapsedMillis(
@@ -252,28 +247,10 @@ class ScreenCaptureService : Service() {
                                                 .putInt(KEY_MATCH_ELAPSED_SECONDS, clock.elapsedSeconds)
                                                 .putFloat(KEY_MATCH_CLOCK_CONFIDENCE, clock.confidence)
                                                 .putLong(KEY_MATCH_CLOCK_AT, at)
+                                            // Keep OCR readings for diagnostics only. OCR can briefly
+                                            // misread the match clock; it must not drive elixir math.
                                             if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                                val clockRealtimeNow = SystemClock.elapsedRealtime()
-                                                if (!hasTrustedMatchClock) {
-                                                    // The detector may already have used capture-relative time.
-                                                    // Re-anchor without regenerating the elapsed gap, otherwise
-                                                    // the first OCR clock can make the estimate jump suddenly.
-                                                    enemyElixirTracker.rebaseMatchClock(
-                                                        clock.elapsedSeconds.coerceAtLeast(0) * 1_000L,
-                                                        at
-                                                    )
-                                                }
-                                                lastTrustedMatchElapsedSeconds = clock.elapsedSeconds.coerceAtLeast(0)
-                                                lastTrustedClockRealtimeMs = clockRealtimeNow
-                                                hasTrustedMatchClock = true
-                                                val estimate = enemyElixirTracker.current(
-                                                    lastTrustedMatchElapsedSeconds, at
-                                                )
-                                                updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
-                                                edit.putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
-                                                    .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
-                                                    .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
-                                                    .putLong(KEY_ENEMY_ELIXIR_AT, at)
+                                                edit.putString(KEY_UNIT_DETECTOR_STATUS, "Relógio reconhecido (somente diagnóstico)")
                                             }
                                         }
                                         edit.apply()
