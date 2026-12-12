@@ -17,6 +17,17 @@ class EnemyElixirTrackerTest {
         assertEquals(0, estimate.observedPlays)
     }
 
+
+    @Test
+    fun regeneratesWithSubSecondPrecisionForOverlay() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+
+        val estimate = tracker.currentAtElapsedMillis(500L, now = 500L)
+
+        assertEquals(5.0 + 500.0 / 2_800.0, estimate.amount, 0.0001)
+    }
+
     @Test
     fun subtractsCostAfterRegenerationSincePreviousMatchClock() {
         val tracker = EnemyElixirTracker()
