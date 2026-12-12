@@ -22,6 +22,18 @@ class MatchClockOcr {
     fun recognize(bitmap: Bitmap, onResult: (Candidate?, String) -> Unit) {
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
+                val allLines = result.textBlocks.flatMap { it.lines }
+                // Record clock-shaped text even when the position filter rejects it.
+                val clockTrace = allLines.mapNotNull { line ->
+                    val raw = line.text
+                    if (parseRemainingSeconds(raw) == null) return@mapNotNull null
+                    val bounds = line.boundingBox
+                    val x = bounds?.exactCenterX()?.div(bitmap.width) ?: -1f
+                    val y = bounds?.exactCenterY()?.div(bitmap.height) ?: -1f
+                    val confidence = line.confidence ?: -1f
+                    val accepted = x in 0.10f..0.90f && y in 0.0f..0.45f
+                    "[$raw x=$x y=$y conf=$confidence região=$accepted]"
+                }
                 val candidates = result.textBlocks.flatMap { block ->
                     block.lines.flatMap { line ->
                         val bounds = line.boundingBox ?: return@flatMap emptyList()
@@ -58,7 +70,9 @@ class MatchClockOcr {
                         listOfNotNull(lineCandidate) + elementCandidates
                     }
                 }
-                onResult(candidates.maxByOrNull { it.confidence }, result.text.take(240))
+                val trace = if (clockTrace.isEmpty()) " | Relógio candidato: nenhum texto mm:ss nas linhas OCR"
+                    else " | Diagnóstico relógio: " + clockTrace.joinToString(" ")
+                onResult(candidates.maxByOrNull { it.confidence }, (result.text.take(180) + trace).take(240))
             }
             .addOnFailureListener { onResult(null, "OCR falhou: ${it.javaClass.simpleName}") }
     }
