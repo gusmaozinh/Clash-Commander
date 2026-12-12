@@ -577,7 +577,7 @@ class ScreenCaptureService : Service() {
         const val KEY_OPPONENT_VISUAL_EVENTS = "opponent_visual_events"
         const val KEY_UNIT_DETECTOR_STATUS = "unit_detector_status"
         const val KEY_UNIT_DETECTOR_AT = "unit_detector_at"
-        private const val MIN_CLOCK_CONFIDENCE = 0.65f
+        private const val MIN_CLOCK_CONFIDENCE = 0.40f
         private const val OPPONENT_ANALYSIS_INTERVAL_MS = 350L
         private const val UNIT_DETECTION_INTERVAL_MS = 1_000L
         private const val OCR_INTERVAL_MS = 1800L
