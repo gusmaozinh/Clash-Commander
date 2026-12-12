@@ -44,6 +44,10 @@ class ScreenCaptureService : Service() {
     private val opponentActivityDetector = OpponentActivityDetector()
     private val matchClockOcr = MatchClockOcr()
     private val enemyElixirTracker = EnemyElixirTracker()
+    private val enemyUnitDeploymentTracker = EnemyUnitDeploymentTracker()
+    private var onnxOpponentUnitDetector: OnnxOpponentUnitDetector? = null
+    private var lastUnitDetectionAt = 0L
+    private var captureStartedRealtimeMs = 0L
     private var lastOcrAt = 0L
     private var lastOpponentAnalysisAt = 0L
     private var lastFrameAnalysisAt = 0L
@@ -140,6 +144,11 @@ class ScreenCaptureService : Service() {
         // Card models and tactical processing remain disabled.
         showElixirOverlay()
         enemyElixirTracker.startMatch()
+        enemyUnitDeploymentTracker.reset()
+        lastUnitDetectionAt = 0L
+        captureStartedRealtimeMs = SystemClock.elapsedRealtime()
+        try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
+        onnxOpponentUnitDetector = null
         hasTrustedMatchClock = false
         lastTrustedMatchElapsedSeconds = 0
         lastTrustedClockRealtimeMs = 0L
@@ -184,6 +193,52 @@ class ScreenCaptureService : Service() {
                                         .putLong(KEY_OPPONENT_ACTIVITY_AT, activity.timestamp)
                                         .putInt(KEY_OPPONENT_VISUAL_EVENTS, count)
                                         .apply()
+                                }
+
+                                // Run the battlefield model on-device; it reports enemy units,
+                                // not merely pixel changes. A deployment tracker prevents the
+                                // same moving troop from being charged again in later frames.
+                                if (now - lastUnitDetectionAt >= UNIT_DETECTION_INTERVAL_MS) {
+                                    lastUnitDetectionAt = now
+                                    try {
+                                        val detector = onnxOpponentUnitDetector
+                                            ?: OnnxOpponentUnitDetector(this).also { onnxOpponentUnitDetector = it }
+                                        val detections = detector.detect(bitmap)
+                                        val deployments = enemyUnitDeploymentTracker.process(detections, now)
+                                        if (deployments.isNotEmpty()) {
+                                            val elapsedMs = if (hasTrustedMatchClock) {
+                                                lastTrustedMatchElapsedSeconds * 1_000L +
+                                                    (SystemClock.elapsedRealtime() - lastTrustedClockRealtimeMs).coerceAtLeast(0L)
+                                            } else {
+                                                (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
+                                            }
+                                            var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, now)
+                                            deployments.forEach { play ->
+                                                estimate = enemyElixirTracker.recordOpponentPlayAtElapsedMillis(
+                                                    play.elixirCost, elapsedMs, now
+                                                )
+                                                Log.i(TAG, "Opponent unit deployment: ${play.cardLabel} (-${play.elixirCost})")
+                                            }
+                                            updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
+                                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                                .putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
+                                                .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
+                                                .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
+                                                .putLong(KEY_ENEMY_ELIXIR_AT, now)
+                                                .putString(KEY_OPPONENT_ACTIVITY, "Tropas rivais reconhecidas: " +
+                                                    deployments.joinToString { "${it.cardLabel} (-${it.elixirCost})" })
+                                                .apply()
+                                        }
+                                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector ativo: ${detections.size} unidades")
+                                            .putLong(KEY_UNIT_DETECTOR_AT, now)
+                                            .apply()
+                                    } catch (error: Exception) {
+                                        Log.e(TAG, "Opponent ONNX detection failed", error)
+                                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: ${error.javaClass.simpleName}")
+                                            .apply()
+                                    }
                                 }
                             }
                             if (runClockOcrNow) {
@@ -429,6 +484,9 @@ class ScreenCaptureService : Service() {
         hasTrustedMatchClock = false
         removeElixirOverlay()
         opponentActivityDetector.reset()
+        enemyUnitDeploymentTracker.reset()
+        try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
+        onnxOpponentUnitDetector = null
         try { matchClockOcr.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
@@ -523,8 +581,11 @@ class ScreenCaptureService : Service() {
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
         const val KEY_OPPONENT_VISUAL_EVENTS = "opponent_visual_events"
+        const val KEY_UNIT_DETECTOR_STATUS = "unit_detector_status"
+        const val KEY_UNIT_DETECTOR_AT = "unit_detector_at"
         private const val MIN_CLOCK_CONFIDENCE = 0.65f
         private const val OPPONENT_ANALYSIS_INTERVAL_MS = 350L
+        private const val UNIT_DETECTION_INTERVAL_MS = 1_000L
         private const val OCR_INTERVAL_MS = 1800L
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
