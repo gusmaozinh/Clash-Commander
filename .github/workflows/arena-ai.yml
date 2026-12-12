@@ -25,6 +25,13 @@ jobs:
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager | head -n 1)
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Download battlefield detector model
+        run: |
+          mkdir -p arena-ai/app/src/main/assets
+          curl -fL --retry 3 --retry-delay 2 \\
+            https://huggingface.co/PBatch23888/clashroyale/resolve/main/units_tiles.onnx \\
+            -o arena-ai/app/src/main/assets/units_tiles.onnx
+          test "$(stat -c%s arena-ai/app/src/main/assets/units_tiles.onnx)" -gt 4000000
       - name: Run Arena AI unit tests
         run: ./gradlew -p arena-ai --no-daemon testDebugUnitTest
       - name: Build independent Android app
