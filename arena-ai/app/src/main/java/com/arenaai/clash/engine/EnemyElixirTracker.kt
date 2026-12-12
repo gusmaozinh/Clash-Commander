@@ -5,9 +5,7 @@ package com.arenaai.clash.engine
  * This class does not detect cards by itself; the vision layer must call
  * recordOpponentPlay only after identifying an opponent card.
  *
- * Regeneration is driven by the in-game elapsed clock, never by wall-clock time.
- * This prevents paused screens, delayed frames, and app backgrounding from
- * incorrectly granting elixir to the opponent.
+ * Match time is tracked in milliseconds so the overlay can update smoothly.
  */
 class EnemyElixirTracker(
     private val singleElixirMs: Long = 2_800L,
@@ -23,7 +21,7 @@ class EnemyElixirTracker(
 
     private var amount = 5.0
     private var lastUpdateAt = 0L
-    private var lastMatchElapsedSeconds = 0
+    private var lastMatchElapsedMs = 0L
     private var observedPlays = 0
     private var initialized = false
 
@@ -35,15 +33,11 @@ class EnemyElixirTracker(
     fun startMatch(now: Long = System.currentTimeMillis()) {
         amount = 5.0
         lastUpdateAt = now
-        lastMatchElapsedSeconds = 0
+        lastMatchElapsedMs = 0L
         observedPlays = 0
         initialized = true
     }
 
-    /**
-     * Records a positively identified opponent card using the classifier's label.
-     * Unknown labels are ignored instead of subtracting a guessed cost.
-     */
     @Synchronized
     fun recordOpponentPlay(
         modelCardLabel: String,
@@ -54,15 +48,24 @@ class EnemyElixirTracker(
         return recordOpponentPlay(cost, matchElapsedSeconds, now)
     }
 
-    /** Call only after vision positively identifies an opponent card and its cost. */
+    /** Use only after vision positively identifies the opponent card and its cost. */
     @Synchronized
     fun recordOpponentPlay(
         elixirCost: Int,
         matchElapsedSeconds: Int,
         now: Long = System.currentTimeMillis()
+    ): Estimate = recordOpponentPlayAtElapsedMillis(
+        elixirCost, matchElapsedSeconds.coerceAtLeast(0) * 1_000L, now
+    )
+
+    @Synchronized
+    fun recordOpponentPlayAtElapsedMillis(
+        elixirCost: Int,
+        matchElapsedMillis: Long,
+        now: Long = System.currentTimeMillis()
     ): Estimate {
         require(elixirCost in 1..10)
-        advance(matchElapsedSeconds, now)
+        advanceMillis(matchElapsedMillis, now)
         amount = (amount - elixirCost).coerceAtLeast(0.0)
         observedPlays += 1
         return snapshot(now)
@@ -72,8 +75,16 @@ class EnemyElixirTracker(
     fun current(
         matchElapsedSeconds: Int,
         now: Long = System.currentTimeMillis()
+    ): Estimate = currentAtElapsedMillis(
+        matchElapsedSeconds.coerceAtLeast(0) * 1_000L, now
+    )
+
+    @Synchronized
+    fun currentAtElapsedMillis(
+        matchElapsedMillis: Long,
+        now: Long = System.currentTimeMillis()
     ): Estimate {
-        advance(matchElapsedSeconds, now)
+        advanceMillis(matchElapsedMillis, now)
         return snapshot(now)
     }
 
@@ -81,50 +92,41 @@ class EnemyElixirTracker(
     fun reset() {
         amount = 5.0
         lastUpdateAt = 0L
-        lastMatchElapsedSeconds = 0
+        lastMatchElapsedMs = 0L
         observedPlays = 0
         initialized = false
     }
 
-    private fun advance(matchElapsedSeconds: Int, now: Long) {
-        val safeMatchTime = matchElapsedSeconds.coerceAtLeast(0)
+    private fun advanceMillis(matchElapsedMillis: Long, now: Long) {
+        val safeMatchTime = matchElapsedMillis.coerceAtLeast(0L)
         if (!initialized) {
             startMatch(now)
-            lastMatchElapsedSeconds = safeMatchTime
+            lastMatchElapsedMs = safeMatchTime
             return
         }
-
-        // The match clock is authoritative. Repeated or regressing OCR readings
-        // must never create extra regeneration or move the baseline backwards.
-        if (safeMatchTime <= lastMatchElapsedSeconds) {
+        // Repeated or regressing OCR readings cannot grant extra elixir.
+        if (safeMatchTime <= lastMatchElapsedMs) {
             lastUpdateAt = now
             return
         }
 
-        val intervalStart = lastMatchElapsedSeconds * 1_000L
-        val intervalEnd = safeMatchTime * 1_000L
-
         fun overlap(start: Long, end: Long): Long =
-            (minOf(intervalEnd, end) - maxOf(intervalStart, start)).coerceAtLeast(0L)
+            (minOf(safeMatchTime, end) - maxOf(lastMatchElapsedMs, start)).coerceAtLeast(0L)
 
         val singleMs = overlap(0L, 120_000L)
-        // Standard match: 1x for the first 2 minutes, 2x for the final
-        // regulation minute, then 3x during overtime (elapsed >= 180s).
         val doubleMs = overlap(120_000L, 180_000L)
         val tripleMs = overlap(180_000L, Long.MAX_VALUE)
-
         val regenerated = singleMs.toDouble() / singleElixirMs +
             doubleMs.toDouble() / doubleElixirMs +
             tripleMs.toDouble() / tripleElixirMs
 
         amount = (amount + regenerated).coerceAtMost(10.0)
-        lastMatchElapsedSeconds = safeMatchTime
+        lastMatchElapsedMs = safeMatchTime
         lastUpdateAt = now
     }
 
     private fun snapshot(now: Long) = Estimate(
         amount = amount.coerceIn(0.0, 10.0),
-        // Event-count indicator only; not a statistically calibrated probability.
         confidence = when {
             observedPlays == 0 -> 0.15f
             observedPlays < 3 -> 0.30f
