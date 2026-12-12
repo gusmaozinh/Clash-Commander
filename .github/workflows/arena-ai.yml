@@ -39,8 +39,13 @@ jobs:
           import onnxruntime as ort
           p = "arena-ai/app/src/main/assets/units_tiles.onnx"
           s = ort.InferenceSession(p, providers=["CPUExecutionProvider"])
-          for x in s.get_inputs(): print("INPUT", x.name, x.shape, x.type)
-          for x in s.get_outputs(): print("OUTPUT", x.name, x.shape, x.type)
+          inputs = {x.name: x for x in s.get_inputs()}
+          outputs = {x.name: x for x in s.get_outputs()}
+          for x in inputs.values(): print("INPUT", x.name, x.shape, x.type)
+          for x in outputs.values(): print("OUTPUT", x.name, x.shape, x.type)
+          assert inputs["images"].shape == [1, 480, 352, 3], inputs["images"].shape
+          assert outputs["tile_probs"].shape == [1, 220, 64, 36], outputs["tile_probs"].shape
+          assert outputs["foot_offsets"].shape == [1, 2, 64, 36], outputs["foot_offsets"].shape
           PY
       - name: Run Arena AI unit tests
         run: ./gradlew -p arena-ai --no-daemon testDebugUnitTest
