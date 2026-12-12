@@ -11,7 +11,7 @@ import java.nio.ByteOrder
 
 /**
  * Runs the PBatch Clash Royale battlefield model locally.
- * Model input: RGB uint8 NHWC [1,489,368,3].
+ * Model input: RGB uint8 NHWC [1,480,352,3].
  * Model output: paired ally/enemy class channels in tile_probs [1,220,64,36].
  */
 data class EnemyUnitDetection(
