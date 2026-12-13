@@ -22,6 +22,36 @@ class EnemyUnitDeploymentTrackerTest {
     }
 
     @Test
+    fun mediumConfidenceKnownTroopIsConfirmedAndCharged() {
+        val tracker = EnemyUnitDeploymentTracker()
+        val first = tracker.process(
+            listOf(EnemyUnitDetection("hog_rider", 0.52f, 12f, 10f)), 1_000L
+        )
+        val confirmed = tracker.process(
+            listOf(EnemyUnitDetection("hog_rider", 0.55f, 13f, 10f)), 2_000L
+        )
+
+        assertTrue(first.isEmpty())
+        assertEquals(1, confirmed.size)
+        assertEquals("hog-rider", confirmed.single().cardLabel)
+        assertEquals(4, confirmed.single().elixirCost)
+    }
+
+    @Test
+    fun lowConfidenceDetectionIsNotCharged() {
+        val tracker = EnemyUnitDeploymentTracker()
+        val first = tracker.process(
+            listOf(EnemyUnitDetection("hog_rider", 0.45f, 12f, 10f)), 1_000L
+        )
+        val second = tracker.process(
+            listOf(EnemyUnitDetection("hog_rider", 0.45f, 12f, 10f)), 2_000L
+        )
+
+        assertTrue(first.isEmpty())
+        assertTrue(second.isEmpty())
+    }
+
+    @Test
     fun enemyTroopOnOwnHalfIsIgnored() {
         val tracker = EnemyUnitDeploymentTracker()
         val plays = tracker.process(
