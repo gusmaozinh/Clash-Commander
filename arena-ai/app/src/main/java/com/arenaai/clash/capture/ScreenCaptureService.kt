@@ -227,7 +227,11 @@ class ScreenCaptureService : Service() {
                                                 .apply()
                                         }
                                         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector ativo: ${detections.size} unidades")
+                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: " + detections.size + " unidades; máx. confiança=" +
+                                                String.format(java.util.Locale.US, "%.2f", detections.maxOfOrNull { it.confidence } ?: 0f) +
+                                                "; candidatas=" + detections.filter { it.confidence >= 0.68f }.take(4)
+                                                    .joinToString { it.unit + "(" + String.format(java.util.Locale.US, "%.2f", it.confidence) + ")" }
+                                                    .ifBlank { "nenhuma" })
                                             .putLong(KEY_UNIT_DETECTOR_AT, now)
                                             .apply()
                                     } catch (error: Exception) {
