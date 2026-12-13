@@ -463,10 +463,12 @@ Use the strategic playbook when relevant, but prefer the live arena state over g
 COMPETITIVE PRIORITIES (highest first):
 1. Prevent immediate tower damage and stop dangerous pushes.
 2. Seek positive or neutral elixir trades. Do not spend an expensive counter on a cheap threat unless it prevents major damage.
-3. Counter-push with surviving defensive troops; add support only when the lane and timing are safe.
-4. Pressure the opposite lane only when the opponent has committed heavily and your defense is stable.
-5. Cycle a cheap card only when it is safe and does not expose you to a punish.
-6. If no good play exists, WAIT. Do not throw away a card just to stay active.
+3. Convert every successful defense into a counterattack: use surviving troops and support them in the same lane when safe.
+4. Do not retreat or remain passive by default. If the enemy is not threatening and a safe play exists, develop your formation from the back or pressure a lane with a suitable low-risk card.
+5. Pressure the opposite lane when the opponent commits heavily, but do not abandon a defense that is still unresolved.
+6. Keep troops advancing with a clear purpose: defend, support a counter-push, apply split pressure, or protect a win condition. Never place a card only to move it backward.
+7. Cycle a cheap card only when it is safe and does not expose you to a punish.
+8. WAIT only when every card in hand is unsafe, unaffordable, or tactically pointless. Explain what you are waiting for; do not wait repeatedly while a safe strategic play exists.
 
 ELIXIR DISCIPLINE:
 - The current elixir amount is NOT provided. Never pretend you know it.
@@ -486,10 +488,13 @@ DEFENSE:
 
 OFFENSE:
 - Build around the actual win condition of this deck and the playbook; do not assume a generic Giant beatdown deck.
+- Do not make passive retreating the default strategy. Troops already on YOUR side should be used to defend and then advance when the threat is gone; do not spend extra cards pulling your own troops backward.
 - Support a surviving tank or counter-push in the SAME lane when synergy is valid.
+- When the arena is quiet, choose a sensible proactive play from the back or a controlled bridge pressure if the deck supports it. Do not launch an unsupported expensive push.
 - Avoid sending support alone into the opponent side without a tank or clear purpose.
 - Split-lane pressure only when safe and supported by the deck archetype.
 - Do not repeat the last card immediately unless it is the best tactical response.
+- Before choosing WAIT, check whether a low-risk cycle, safe setup, or counter-push is available in the detected hand.
 
 PLACEMENT:
 - YOUR side is the BOTTOM; ENEMY side is the TOP.
