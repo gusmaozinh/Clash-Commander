@@ -23,7 +23,8 @@ class MatchClockOcr {
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
                 val allLines = result.textBlocks.flatMap { it.lines }
-                // Record clock-shaped text even when the position filter rejects it.
+                // Clash Royale's timer is right-aligned on many portrait captures.
+                // Keep rejected clock-shaped text in diagnostics to expose layout issues.
                 val clockTrace = allLines.mapNotNull { line ->
                     val raw = line.text
                     if (parseRemainingSeconds(raw) == null) return@mapNotNull null
@@ -31,7 +32,7 @@ class MatchClockOcr {
                     val x = bounds?.exactCenterX()?.div(bitmap.width) ?: -1f
                     val y = bounds?.exactCenterY()?.div(bitmap.height) ?: -1f
                     val confidence = line.confidence ?: -1f
-                    val accepted = x in 0.25f..0.85f && y in 0.04f..0.45f
+                    val accepted = x in CLOCK_MIN_X..CLOCK_MAX_X && y in CLOCK_MIN_Y..CLOCK_MAX_Y
                     "[$raw x=$x y=$y conf=$confidence região=$accepted]"
                 }
                 val candidates = result.textBlocks.flatMap { block ->
@@ -40,9 +41,10 @@ class MatchClockOcr {
                         val centerX = bounds.exactCenterX() / bitmap.width
                         val centerY = bounds.exactCenterY() / bitmap.height
 
-                        // The clock is near the top, but its bounding box varies with
-                        // device aspect ratio, scaling and OCR segmentation.
-                        if (centerX !in 0.25f..0.85f || centerY !in 0.04f..0.45f) {
+                        // Include the right edge: on the supplied 432x960 capture the
+                        // valid 2:03 timer is centered at x=0.916, y=0.073.
+                        if (centerX !in CLOCK_MIN_X..CLOCK_MAX_X ||
+                            centerY !in CLOCK_MIN_Y..CLOCK_MAX_Y) {
                             return@flatMap emptyList()
                         }
 
@@ -80,6 +82,13 @@ class MatchClockOcr {
     fun close() = recognizer.close()
 
     companion object {
+        // Broad enough for the right-aligned timer, while keeping OCR candidates
+        // in the upper HUD and excluding the central battlefield and bottom UI.
+        private const val CLOCK_MIN_X = 0.20f
+        private const val CLOCK_MAX_X = 0.99f
+        private const val CLOCK_MIN_Y = 0.02f
+        private const val CLOCK_MAX_Y = 0.20f
+
         /** Accepts the regular 3-minute countdown, including common OCR confusions. */
         fun parseRemainingSeconds(rawText: String): Int? {
             var normalized = rawText.trim()
