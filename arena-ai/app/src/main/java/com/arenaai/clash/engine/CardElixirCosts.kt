@@ -1,7 +1,7 @@
 package com.arenaai.clash.engine
 
 /**
- * Elixir costs for the 103 labels in the bundled Clash Royale card classifier.
+ * Elixir costs for the 121 configured Clash Royale card labels.
  * Names are model keys (lowercase slugs), not translated display names.
  */
 object CardElixirCosts {
