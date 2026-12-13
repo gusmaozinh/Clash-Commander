@@ -139,6 +139,7 @@ class MainActivity : Activity() {
         val elixirConfidence = prefs.getFloat(ScreenCaptureService.KEY_ELIXIR_CONFIDENCE, 0f)
         val handCards = prefs.getString(ScreenCaptureService.KEY_HAND_CARDS, "").orEmpty()
         val handModelReady = prefs.getBoolean(ScreenCaptureService.KEY_HAND_MODEL_READY, false)
+        val unitDetectorStatus = prefs.getString(ScreenCaptureService.KEY_UNIT_DETECTOR_STATUS, "Detector de tropas ainda não executado.").orEmpty()
         val moveSuggestion = prefs.getString(ScreenCaptureService.KEY_MOVE_SUGGESTION, "Ainda sem sugestão tática.").orEmpty()
         val opponentActivity = prefs.getString(ScreenCaptureService.KEY_OPPONENT_ACTIVITY, "Nenhuma atividade visual detectada ainda.").orEmpty()
         val matchRemaining = prefs.getInt(ScreenCaptureService.KEY_MATCH_REMAINING_SECONDS, -1)
@@ -173,7 +174,8 @@ class MainActivity : Activity() {
             "Último quadro há: ${ageSeconds}s\n\n" +
             "OCR (candidato de elixir): ${if (hasElixirCandidate) "$elixirCandidate (confiança ${(elixirConfidence * 100).toInt()}%)" else "não identificado"}\n" +
             "Cartas reconhecidas (modelo local): ${if (handCards.isBlank()) "não identificadas" else handCards}\n" +
-            "Modelo de cartas: ${if (handModelReady) "carregado" else "indisponível"}\n" +
+            "Modelo das cartas da sua mão: ${if (handModelReady) "carregado" else "indisponível"}\n" +
+            "Detector de tropas do adversário: $unitDetectorStatus\n" +
             "Análise tática: $moveSuggestion\n" +
             "Relógio da partida: $matchClockText\n" +
             "Texto lido pelo OCR: ${if (matchOcrText.isBlank()) "nenhum texto" else matchOcrText}\n" +
