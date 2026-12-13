@@ -227,8 +227,8 @@ class ScreenCaptureService : Service() {
                                                 .apply()
                                         }
                                         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: " + detections.size + " unidades; máx. confiança=" +
-                                                String.format(java.util.Locale.US, "%.2f", detections.maxOfOrNull { it.confidence } ?: 0f) +
+                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: " + detections.size + " unidades; pico bruto=" +
+                                                String.format(java.util.Locale.US, "%.2f", detector.lastMaxEnemyConfidence) +
                                                 "; candidatas=" + detections.filter { it.confidence >= 0.48f }.take(4)
                                                     .joinToString { it.unit + "(" + String.format(java.util.Locale.US, "%.2f", it.confidence) + ")" }
                                                     .ifBlank { "nenhuma" })
@@ -256,7 +256,6 @@ class ScreenCaptureService : Service() {
                                             // Keep OCR readings for diagnostics only. OCR can briefly
                                             // misread the match clock; it must not drive elixir math.
                                             if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                                edit.putString(KEY_UNIT_DETECTOR_STATUS, "Relógio da partida reconhecido")
                                                 // Start elixir tracking only after the actual battle timer is visible.
                                                 // Screen-capture permission alone must not start regeneration in the lobby.
                                                 if (!hasStartedMatch) {
