@@ -6,6 +6,7 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -24,31 +25,65 @@ data class EnemyUnitDetection(
 class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
     private val environment = OrtEnvironment.getEnvironment()
     private val session: OrtSession
+    private val inputName: String
+    private val inputWidth: Int
+    private val inputHeight: Int
+
+    @Volatile
+    var lastMaxEnemyConfidence: Float = 0f
+        private set
 
     init {
         val modelBytes = context.assets.open(MODEL_FILE).use { it.readBytes() }
         session = environment.createSession(modelBytes)
+        inputName = session.inputNames.first()
+        val inputInfo = session.getInputInfo()[inputName]?.info as? TensorInfo
+            ?: error("Entrada ONNX não é um tensor")
+        val inputShape = inputInfo.shape
+        require(inputShape.size == 4 && inputShape[0] == 1L && inputShape[3] == 3L) {
+            "Formato de entrada ONNX inesperado: ${inputShape.contentToString()}"
+        }
+        inputHeight = inputShape[1].toInt()
+        inputWidth = inputShape[2].toInt()
     }
 
     @Synchronized
     fun detect(frame: Bitmap): List<EnemyUnitDetection> {
-        // Upstream UNIT_VIEW_BOX=(8,33,360,513) on a 368x652 portrait
-        // screenshot. Scale those exact normalized bounds to this capture.
-        val cropLeft = (frame.width * (8f / 368f)).toInt().coerceIn(0, frame.width - 1)
-        val cropTop = (frame.height * (33f / 652f)).toInt().coerceIn(0, frame.height - 1)
-        val cropRight = (frame.width * (360f / 368f)).toInt().coerceIn(cropLeft + 1, frame.width)
-        val cropBottom = (frame.height * (513f / 652f)).toInt().coerceIn(cropTop + 1, frame.height)
-        val arena = Bitmap.createBitmap(
-            frame, cropLeft, cropTop, cropRight - cropLeft, cropBottom - cropTop
-        )
-        val resized = Bitmap.createScaledBitmap(arena, INPUT_WIDTH, INPUT_HEIGHT, true)
-        if (arena !== frame) arena.recycle()
-        if (resized !== arena) resized.let { /* owned until finally */ }
+        // Select the arena crop from the actual ONNX input shape. The model
+        // repository has published both the legacy 352x480 crop and the newer
+        // full-width 368x489 crop; assuming one shape silently distorts input.
+        val arena = when {
+            inputWidth == 352 && inputHeight == 480 -> {
+                val left = (frame.width * (8f / 368f)).toInt().coerceIn(0, frame.width - 1)
+                val top = (frame.height * (33f / 652f)).toInt().coerceIn(0, frame.height - 1)
+                val right = (frame.width * (360f / 368f)).toInt().coerceIn(left + 1, frame.width)
+                val bottom = (frame.height * (513f / 652f)).toInt().coerceIn(top + 1, frame.height)
+                Bitmap.createBitmap(frame, left, top, right - left, bottom - top)
+            }
+            inputWidth == 368 && inputHeight == 489 -> {
+                val top = (frame.height * 0.05f).toInt().coerceIn(0, frame.height - 1)
+                val bottom = (frame.height * 0.80f).toInt().coerceIn(top + 1, frame.height)
+                Bitmap.createBitmap(frame, 0, top, frame.width, bottom - top)
+            }
+            else -> {
+                // Unknown model dimensions: preserve its aspect ratio and center
+                // the crop inside the documented 5%-80% battlefield strip.
+                val roiTop = (frame.height * 0.05f).toInt().coerceIn(0, frame.height - 1)
+                val roiBottom = (frame.height * 0.80f).toInt().coerceIn(roiTop + 1, frame.height)
+                val roiHeight = roiBottom - roiTop
+                val targetAspect = inputWidth.toFloat() / inputHeight.toFloat()
+                val cropHeight = minOf(roiHeight, (frame.width / targetAspect).toInt().coerceAtLeast(1))
+                val top = roiTop + (roiHeight - cropHeight) / 2
+                Bitmap.createBitmap(frame, 0, top, frame.width, cropHeight)
+            }
+        }
+        val resized = Bitmap.createScaledBitmap(arena, inputWidth, inputHeight, true)
+        arena.recycle()
 
         try {
-            val pixels = IntArray(INPUT_WIDTH * INPUT_HEIGHT)
-            resized.getPixels(pixels, 0, INPUT_WIDTH, 0, 0, INPUT_WIDTH, INPUT_HEIGHT)
-            val input = ByteBuffer.allocateDirect(INPUT_WIDTH * INPUT_HEIGHT * 3)
+            val pixels = IntArray(inputWidth * inputHeight)
+            resized.getPixels(pixels, 0, inputWidth, 0, 0, inputWidth, inputHeight)
+            val input = ByteBuffer.allocateDirect(inputWidth * inputHeight * 3)
                 .order(ByteOrder.nativeOrder())
             for (pixel in pixels) {
                 input.put(((pixel shr 16) and 0xFF).toByte())
@@ -58,11 +93,10 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
             input.rewind()
             val tensor = OnnxTensor.createTensor(
                 environment, input,
-                longArrayOf(1, INPUT_HEIGHT.toLong(), INPUT_WIDTH.toLong(), 3),
+                longArrayOf(1, inputHeight.toLong(), inputWidth.toLong(), 3),
                 OnnxJavaType.UINT8
             )
             try {
-                val inputName = session.inputNames.first()
                 session.run(mapOf(inputName to tensor)).use { result ->
                     val probabilityTensor = result.get("tile_probs").orElseThrow() as OnnxTensor
                     val offsetTensor = result.get("foot_offsets").orElseThrow() as OnnxTensor
@@ -77,6 +111,7 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
                     val offsets = offsetTensor.floatBuffer
                     val detections = ArrayList<EnemyUnitDetection>()
                     val planeSize = GRID_H * GRID_W
+                    var maxEnemyProbability = 0f
                     for (unitIndex in UNIT_NAMES.indices) {
                         val channelOffset = (unitIndex * 2 + 1) * planeSize
                         val classCandidates = ArrayList<EnemyUnitDetection>()
@@ -84,7 +119,10 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
                             for (gx in 0 until GRID_W) {
                                 val index = gy * GRID_W + gx
                                 val confidence = values.get(channelOffset + index)
-                                if (confidence < CONFIDENCE_THRESHOLD) continue
+                                if (confidence.isFinite() && confidence > maxEnemyProbability) {
+                                    maxEnemyProbability = confidence
+                                }
+                                if (!confidence.isFinite() || confidence < CONFIDENCE_THRESHOLD) continue
                                 var isPeak = true
                                 for (dy in -1..1) for (dx in -1..1) {
                                     if (dx == 0 && dy == 0) continue
@@ -114,6 +152,7 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
                         }
                         detections.addAll(kept)
                     }
+                    lastMaxEnemyConfidence = maxEnemyProbability
                     return detections
                 }
             } finally {
@@ -130,8 +169,6 @@ class OnnxOpponentUnitDetector(context: Context) : AutoCloseable {
 
     companion object {
         private const val MODEL_FILE = "units_tiles.onnx"
-        private const val INPUT_WIDTH = 352
-        private const val INPUT_HEIGHT = 480
         private const val GRID_W = 36
         private const val GRID_H = 64
         private const val CONFIDENCE_THRESHOLD = 0.40f
