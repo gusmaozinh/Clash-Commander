@@ -76,6 +76,7 @@ class EnemyUnitDeploymentTracker(
         "goblin_cage" to ("goblin-cage" to 4),
         "golden_knight" to ("golden-knight" to 4),
         "hog_rider" to ("hog-rider" to 4),
+        "hog" to ("hog-rider" to 4),
         "hunter" to ("hunter" to 4),
         "ice_golem" to ("ice-golem" to 2),
         "ice_spirit" to ("ice-spirit" to 1),
@@ -167,7 +168,7 @@ class EnemyUnitDeploymentTracker(
     }
 
     companion object {
-        private const val MIN_DEPLOYMENT_CONFIDENCE = 0.68f
+        private const val MIN_DEPLOYMENT_CONFIDENCE = 0.48f
         private const val REQUIRED_CONFIRMATION_FRAMES = 2
     }
 
