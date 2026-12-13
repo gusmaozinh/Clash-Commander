@@ -83,6 +83,10 @@ class MainActivity : Activity() {
                 refreshDiagnostics()
             }
         })
+        root.addView(label(
+            "IMPORTANTE: depois de autorizar a captura, saia desta tela e abra o Clash Royale. Deixe o jogo visível durante a partida. Se voltar para esta tela, o Arena AI vai analisar o próprio aplicativo, não o campo de batalha.",
+            14f, Color.rgb(255, 205, 95), true
+        ))
 
         root.addView(Space(this).apply { minimumHeight = 18 })
         root.addView(label("DIAGNÓSTICO DA TELA", 17f, Color.WHITE, true))
