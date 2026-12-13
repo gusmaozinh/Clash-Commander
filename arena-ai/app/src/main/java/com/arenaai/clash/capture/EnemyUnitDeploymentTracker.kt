@@ -51,6 +51,7 @@ class EnemyUnitDeploymentTracker(
         "flying_machine" to ("flying-machine" to 4),
         "giant" to ("giant" to 5),
         "giant_skeleton" to ("giant-skeleton" to 6),
+        "goblin_cage" to ("goblin-cage" to 4),
         "golden_knight" to ("golden-knight" to 4),
         "hog_rider" to ("hog-rider" to 4),
         "hunter" to ("hunter" to 4),
