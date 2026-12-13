@@ -7,8 +7,8 @@ import org.junit.Test
 
 class CardElixirCostsTest {
     @Test
-    fun containsAllClassifierLabels() {
-        assertEquals(102, CardElixirCosts.supportedLabels().size)
+    fun containsAllConfiguredCardLabels() {
+        assertEquals(121, CardElixirCosts.supportedLabels().size)
     }
 
     @Test
