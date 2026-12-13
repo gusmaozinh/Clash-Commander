@@ -6,7 +6,7 @@ package com.arenaai.clash.capture
  * troop seen in successive screenshots is not charged repeatedly.
  */
 class EnemyUnitDeploymentTracker(
-    private val matchRadiusCells: Float = 8f,
+    private val matchRadiusCells: Float = 18f,
     private val persistenceMs: Long = 5_000L,
     private val sameCardBurstMs: Long = 1_400L
 ) {
@@ -27,6 +27,23 @@ class EnemyUnitDeploymentTracker(
     // Ambiguous units (goblins, skeletons, minions, bats, etc.) are ignored.
     private val cardByUnit = mapOf(
         "archer" to ("archers" to 3),
+        "baby_dragon" to ("baby-dragon" to 4),
+        "barbarian_hut" to ("barbarian-hut" to 6),
+        "berserker" to ("berserker" to 2),
+        "boss_bandit" to ("boss-bandit" to 6),
+        "elixir_collector" to ("elixir-collector" to 6),
+        "furnace" to ("furnace" to 4),
+        "goblin_demolisher" to ("goblin-demolisher" to 4),
+        "goblin_drill" to ("goblin-drill" to 4),
+        "goblin_giant" to ("goblin-giant" to 6),
+        "golem" to ("golem" to 8),
+        "heal_spirit" to ("heal-spirit" to 1),
+        "skeleton_king" to ("skeleton-king" to 4),
+        "tombstone" to ("tombstone" to 3),
+        "rune_giant" to ("rune-giant" to 4),
+        "goblinstein" to ("goblinstein" to 5),
+        "goblin_machine" to ("goblin-machine" to 5),
+
         "archer_queen" to ("archer-queen" to 5),
         "balloon" to ("balloon" to 5),
         "bandit" to ("bandit" to 3),
