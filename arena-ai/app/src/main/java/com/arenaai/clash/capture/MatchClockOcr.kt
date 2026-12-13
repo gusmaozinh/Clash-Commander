@@ -31,7 +31,7 @@ class MatchClockOcr {
                     val x = bounds?.exactCenterX()?.div(bitmap.width) ?: -1f
                     val y = bounds?.exactCenterY()?.div(bitmap.height) ?: -1f
                     val confidence = line.confidence ?: -1f
-                    val accepted = x in 0.10f..0.98f && y in 0.0f..0.45f
+                    val accepted = x in 0.25f..0.85f && y in 0.04f..0.45f
                     "[$raw x=$x y=$y conf=$confidence região=$accepted]"
                 }
                 val candidates = result.textBlocks.flatMap { block ->
@@ -42,7 +42,7 @@ class MatchClockOcr {
 
                         // The clock is near the top, but its bounding box varies with
                         // device aspect ratio, scaling and OCR segmentation.
-                        if (centerX !in 0.10f..0.98f || centerY !in 0.0f..0.45f) {
+                        if (centerX !in 0.25f..0.85f || centerY !in 0.04f..0.45f) {
                             return@flatMap emptyList()
                         }
 
