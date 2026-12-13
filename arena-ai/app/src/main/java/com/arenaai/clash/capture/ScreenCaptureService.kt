@@ -233,7 +233,7 @@ class ScreenCaptureService : Service() {
                                     } catch (error: Exception) {
                                         Log.e(TAG, "Opponent ONNX detection failed", error)
                                         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: ${error.javaClass.simpleName}")
+                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Falha no detector: ${error.javaClass.simpleName}: ${error.message ?: "sem detalhes"}".take(180))
                                             .apply()
                                     }
                                 }
