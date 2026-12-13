@@ -64,6 +64,7 @@ class EnemyUnitDeploymentTracker(
         "knight" to ("knight" to 3),
         "lava_hound" to ("lava-hound" to 7),
         "lumberjack" to ("lumberjack" to 4),
+        "little_prince" to ("little-prince" to 3),
         "magic_archer" to ("magic-archer" to 4),
         "mega_knight" to ("mega-knight" to 7),
         "mega_minion" to ("mega-minion" to 3),
