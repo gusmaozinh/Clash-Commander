@@ -150,4 +150,26 @@ class EnemyElixirTrackerTest {
         assertEquals(0, estimate.observedPlays)
         assertTrue(estimate.confidence < 0.2f)
     }
+
+    @Test
+    fun lateDetectedPlayIsAppliedAtItsOriginalFrameTime() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+        tracker.currentAtElapsedMillis(20_000L, now = 20_000L)
+        val estimate = tracker.recordOpponentPlayAtElapsedMillis(
+            elixirCost = 4,
+            matchElapsedMillis = 5_000L,
+            now = 20_100L
+        )
+        assertEquals(8.1429, estimate.amount, 0.01)
+    }
+
+    @Test
+    fun playAtZeroKeepsRegenerationAfterThePlay() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+        tracker.recordOpponentPlayAtElapsedMillis(4, 0L, 0L)
+        val estimate = tracker.currentAtElapsedMillis(10_000L, 10_000L)
+        assertEquals(4.5714, estimate.amount, 0.01)
+    }
 }
