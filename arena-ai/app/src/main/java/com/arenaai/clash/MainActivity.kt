@@ -204,7 +204,7 @@ class MainActivity : Activity() {
             "Seu elixir (OCR): $ownElixirText\n" +
             "Detector de tropas do adversário: $unitDetectorStatus\n" +
             "Análise tática: $moveSuggestion\n" +
-            "Piloto automático: $autoStatus\\n" +
+            "Piloto automático: $autoStatus\n" +
             "Relógio da partida: $matchClockText\n" +
             "Texto lido pelo OCR: ${if (matchOcrText.isBlank()) "nenhum texto" else matchOcrText}\n" +
             "Elixir estimado do adversário: $enemyElixirText\n" +
