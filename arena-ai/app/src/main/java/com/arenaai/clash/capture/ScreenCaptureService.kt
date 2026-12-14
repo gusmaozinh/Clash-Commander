@@ -50,6 +50,7 @@ class ScreenCaptureService : Service() {
     private var detectorThread: HandlerThread? = null
     private var detectorHandler: Handler? = null
     @Volatile private var unitDetectionRunning = false
+    @Volatile private var ocrRunning = false
     private var lastUnitDetectionAt = 0L
     private var captureStartedRealtimeMs = 0L
     private var lastOcrAt = 0L
@@ -145,6 +146,11 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
+        isStopping = false
+        ocrRunning = false
+        lastOcrAt = 0L
+        lastOpponentAnalysisAt = 0L
+        lastFrameAnalysisAt = 0L
         // Capture stays lightweight; the first confident match-clock reading anchors the estimate.
         showElixirOverlay()
         enemyElixirTracker.reset()
@@ -184,7 +190,10 @@ class ScreenCaptureService : Service() {
                         frameAnalyzer.analyze(image)
                     } else null
                     val analyzeOpponentNow = now - lastOpponentAnalysisAt >= OPPONENT_ANALYSIS_INTERVAL_MS
-                    val runClockOcrNow = now - lastOcrAt >= OCR_INTERVAL_MS
+                    // ML Kit is asynchronous. Never queue a second full-frame OCR while
+                    // the previous frame is still being recognized: that backlog made
+                    // the clock appear late and could recycle frames out of order.
+                    val runClockOcrNow = !ocrRunning && now - lastOcrAt >= OCR_INTERVAL_MS
                     if (analyzeOpponentNow || runClockOcrNow) {
                         if (analyzeOpponentNow) lastOpponentAnalysisAt = now
                         if (runClockOcrNow) lastOcrAt = now
@@ -265,7 +274,9 @@ class ScreenCaptureService : Service() {
                                 }
                             }
                             if (runClockOcrNow) {
-                                matchClockOcr.recognize(bitmap) { clock, recognizedText ->
+                                ocrRunning = true
+                                try {
+                                    matchClockOcr.recognize(bitmap) { clock, recognizedText ->
                                     try {
                                         val at = System.currentTimeMillis()
                                         val edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -295,7 +306,16 @@ class ScreenCaptureService : Service() {
                                         edit.apply()
                                     } finally {
                                         bitmap.recycle()
+                                        ocrRunning = false
                                     }
+                                    }
+                                } catch (error: Exception) {
+                                    ocrRunning = false
+                                    try { bitmap.recycle() } catch (_: Exception) {}
+                                    Log.e(TAG, "Could not schedule match-clock OCR", error)
+                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putString(KEY_MATCH_OCR_TEXT, "Falha ao iniciar OCR: ${error.javaClass.simpleName}")
+                                        .apply()
                                 }
                             } else {
                                 bitmap.recycle()
