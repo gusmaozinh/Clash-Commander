@@ -142,7 +142,7 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
-        // Capture stays lightweight; match time is anchored only after two consistent OCR readings.
+        // Capture stays lightweight; the first confident match-clock reading anchors the estimate.
         showElixirOverlay()
         enemyElixirTracker.reset()
         hasStartedMatch = false
@@ -257,20 +257,18 @@ class ScreenCaptureService : Service() {
                                             // Keep OCR readings for diagnostics only. OCR can briefly
                                             // misread the match clock; it must not drive elixir math.
                                             if (!hasStartedMatch && clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                                // Require two consecutive OCR readings that advance consistently
-                                                // with real elapsed time. A wrong first OCR value previously
-                                                // anchored the estimate several seconds behind the real match.
+                                                // Start on the first valid clock read instead of waiting
+                                                // for a second OCR cycle (which added nearly two seconds).
+                                                // The OCR parser already restricts candidates to the timer HUD.
                                                 val realtimeNow = SystemClock.elapsedRealtime()
-                                                val confirmedElapsed = matchClockSynchronizer.observe(
+                                                val elapsedMs = clock.elapsedSeconds.coerceIn(0, 180) * 1_000L
+                                                captureStartedRealtimeMs = realtimeNow - elapsedMs
+                                                enemyElixirTracker.startMatch(at)
+                                                hasStartedMatch = true
+                                                matchClockSynchronizer.observe(
                                                     clock.elapsedSeconds, clock.confidence, realtimeNow
                                                 )
-                                                if (confirmedElapsed != null) {
-                                                    val elapsedMs = confirmedElapsed.coerceIn(0, 180) * 1_000L
-                                                    captureStartedRealtimeMs = realtimeNow - elapsedMs
-                                                    enemyElixirTracker.startMatch(at)
-                                                    hasStartedMatch = true
-                                                    Log.i(TAG, "Match clock synchronized at " + confirmedElapsed + "s after two consistent OCR readings")
-                                                }
+                                                Log.i(TAG, "Match clock anchored on first confident OCR reading at " + clock.elapsedSeconds + "s")
                                             }
                                         }
                                         edit.apply()
