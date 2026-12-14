@@ -584,9 +584,9 @@ class ScreenCaptureService : Service() {
         const val KEY_UNIT_DETECTOR_STATUS = "unit_detector_status"
         const val KEY_UNIT_DETECTOR_AT = "unit_detector_at"
         private const val MIN_CLOCK_CONFIDENCE = 0.40f
-        private const val OPPONENT_ANALYSIS_INTERVAL_MS = 350L
-        private const val UNIT_DETECTION_INTERVAL_MS = 500L
-        private const val OCR_INTERVAL_MS = 1800L
+        private const val OPPONENT_ANALYSIS_INTERVAL_MS = 160L
+        private const val UNIT_DETECTION_INTERVAL_MS = 180L
+        private const val OCR_INTERVAL_MS = 650L
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
     }
