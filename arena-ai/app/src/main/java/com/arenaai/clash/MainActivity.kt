@@ -47,7 +47,7 @@ class MainActivity : Activity() {
 
         root.addView(label("ETAPA ATUAL: RECONHECIMENTO DAS CARTAS", 17f, Color.WHITE, true))
         root.addView(label(
-            "A captura testa OCR do elixir e o modelo local para reconhecer as quatro cartas da mão. O resultado das cartas ainda precisa ser validado no jogo; tropas e jogadas automáticas continuam pendentes.",
+            "O Arena AI usa reconhecimento local para cartas, elixir e tropas e pode enviar jogadas pelo serviço de acessibilidade. Tudo ainda está em validação experimental; confira o diagnóstico para ver por que uma jogada foi ou não enviada.",
             14f, Color.rgb(210, 218, 230)
         ))
         root.addView(Space(this).apply { minimumHeight = 18 })
@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         val enemyElixirAt = prefs.getLong(ScreenCaptureService.KEY_ENEMY_ELIXIR_AT, 0L)
         val enemyElixirAge = if (enemyElixirAt > 0L) ((System.currentTimeMillis() - enemyElixirAt).coerceAtLeast(0L) / 1000L) else -1L
         val enemyElixirText = if (enemyElixir >= 0f && enemyElixirAge <= 8L) {
-            "${String.format(java.util.Locale.US, "%.1f", enemyElixir.coerceIn(0f, 10f))}/10 (parcial: não desconta cartas do adversário; $enemyPlaysObserved identificadas; atualização há ${enemyElixirAge}s)"
+            "${String.format(java.util.Locale.US, "%.1f", enemyElixir.coerceIn(0f, 10f))}/10 (cartas reconhecidas descontadas: $enemyPlaysObserved; atualização há ${enemyElixirAge}s)"
         } else "indisponível: aguardando leitura confiável do relógio"
         val matchClockText = if (matchRemaining >= 0) {
             val secondsText = (matchRemaining % 60).toString().padStart(2, '0')
@@ -209,8 +209,8 @@ class MainActivity : Activity() {
             "Texto lido pelo OCR: ${if (matchOcrText.isBlank()) "nenhum texto" else matchOcrText}\n" +
             "Elixir estimado do adversário: $enemyElixirText\n" +
             "Adversário: $opponentActivity\n" +
-            "O aviso detecta mudança visual, não identifica a carta.\n" +
-            "A identificação é experimental e precisa ser validada em partidas reais. Tropas e jogadas automáticas ainda estão pendentes."
+            "O detector identifica apenas tropas conhecidas pelo modelo e pelo catálogo de custos; feitiços e unidades ambíguas podem não ser contabilizados.\n" +
+            "A identificação e o envio de jogadas são experimentais e ainda precisam ser validados em partidas reais."
     }
 
     override fun onResume() {
