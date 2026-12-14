@@ -24,6 +24,8 @@ object BattleStateAssembler {
                 val match = Regex("^\\s*(.+?)\\s*\\((\\d{1,3})%\\)\\s*$").matchEntire(part)
                     ?: return@mapNotNull null
                 val label = match.groupValues[1].trim().lowercase()
+                val confidence = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                if (confidence < MIN_HAND_CONFIDENCE_PERCENT) return@mapNotNull null
                 val cost = CardElixirCosts.costFor(label) ?: return@mapNotNull null
                 DeckCard(
                     id = label,
@@ -72,21 +74,19 @@ object BattleStateAssembler {
     }
 
     private fun roleFor(label: String): CardRole = when (label) {
-        "arrows", "barbarian-barrel", "clone", "earthquake", "fireball",
-        "freeze", "giant-snowball", "goblin-barrel", "graveyard", "lightning",
-        "poison", "rage", "rocket", "royal-delivery", "the-log", "tornado",
-        "zap", "goblin-curse", "vines", "void" -> CardRole.SPELL
-        "cannon", "bomb-tower", "goblin-cage", "goblin-hut", "inferno-tower",
-        "mortar", "tesla", "tombstone", "barbarian-hut", "elixir-collector",
-        "furnace", "x-bow" -> CardRole.BUILDING
-        "giant", "golem", "goblin-giant", "electro-giant", "lava-hound",
-        "royal-giant", "elixir-golem", "ice-golem", "mega-knight", "pekka" -> CardRole.TANK
+        // Win conditions are checked before their secondary type (spell/building/tank).
         "hog-rider", "balloon", "goblin-barrel", "graveyard", "mortar",
         "royal-hogs", "wall-breakers", "ram-rider", "battle-ram", "x-bow",
         "miner", "giant", "goblin-giant", "royal-giant", "lava-hound" -> CardRole.WIN_CONDITION
+        "arrows", "barbarian-barrel", "clone", "earthquake", "fireball",
+        "freeze", "giant-snowball", "lightning", "poison", "rage", "rocket",
+        "royal-delivery", "the-log", "tornado", "zap", "goblin-curse", "vines", "void" -> CardRole.SPELL
+        "cannon", "bomb-tower", "goblin-cage", "goblin-hut", "inferno-tower",
+        "tesla", "tombstone", "barbarian-hut", "elixir-collector", "furnace" -> CardRole.BUILDING
+        "golem", "electro-giant", "elixir-golem", "ice-golem", "mega-knight", "pekka" -> CardRole.TANK
         "witch", "wizard", "valkyrie", "baby-dragon", "bowler", "bomber",
         "executioner", "firecracker", "dark-prince", "skeleton-dragons",
-        "mother-witch", "mega-knight" -> CardRole.SPLASH
+        "mother-witch" -> CardRole.SPLASH
         "musketeer", "mini-pekka", "hunter", "inferno-dragon", "sparky",
         "archer-queen", "little-prince", "magic-archer", "princess",
         "dart-goblin", "electro-wizard", "phoenix" -> CardRole.DAMAGE
@@ -100,4 +100,5 @@ object BattleStateAssembler {
 
     const val UNKNOWN_TOWER_HEALTH = 1_000
     private const val MIN_THREAT_CONFIDENCE = 0.48f
+    private const val MIN_HAND_CONFIDENCE_PERCENT = 35
 }

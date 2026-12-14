@@ -172,6 +172,16 @@ class ScreenCaptureService : Service() {
         handDetectionRunning = false
         handModelInitAttempted = false
         captureStartedRealtimeMs = 0L
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .remove(KEY_HAND_CARDS)
+            .remove(KEY_HAND_CARDS_AT)
+            .remove(KEY_OWN_ELIXIR)
+            .remove(KEY_OWN_ELIXIR_CONFIDENCE)
+            .remove(KEY_OWN_ELIXIR_AT)
+            .remove(KEY_MOVE_SUGGESTION)
+            .remove(KEY_MOVE_SUGGESTION_AT)
+            .putBoolean(KEY_HAND_MODEL_READY, false)
+            .apply()
         try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
         onnxOpponentUnitDetector = null
         matchClockSynchronizer.reset()
