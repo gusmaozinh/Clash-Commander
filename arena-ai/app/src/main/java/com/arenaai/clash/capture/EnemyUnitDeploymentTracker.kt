@@ -127,9 +127,10 @@ class EnemyUnitDeploymentTracker(
         val plays = mutableListOf<Play>()
         val seenThisFrame = mutableSetOf<Track>()
 
-        // The opponent's deployment half is the upper half of the arena.
+        // Track the entire arena. If a troop is first recognized only after crossing
+        // the bridge, it is still an opponent deployment and must be charged once.
         for (detection in detections.sortedByDescending { it.confidence }) {
-            if (detection.gridY >= 32f || detection.confidence < MIN_DEPLOYMENT_CONFIDENCE) continue
+            if (detection.confidence < MIN_DEPLOYMENT_CONFIDENCE) continue
             val card = cardByUnit[detection.unit] ?: continue
             val existing = tracks.asSequence()
                 .filter { it.unit == detection.unit && it !in seenThisFrame }
