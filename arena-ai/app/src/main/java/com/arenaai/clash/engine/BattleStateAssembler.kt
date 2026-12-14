@@ -21,7 +21,7 @@ object BattleStateAssembler {
     fun parseHand(summary: String): List<DeckCard> =
         summary.split('|')
             .mapNotNull { part ->
-                val match = Regex("^\\s*(.+?)\\s*\\((\\d{1,3})%\\)\\s*$").matchEntire(part)
+                val match = Regex("^\\s*(?:slot=(\\d):)?(.+?)\\s*\\((\\d{1,3})%\\)\\s*$").matchEntire(part)
                     ?: return@mapNotNull null
                 val slot = match.groupValues[1].toIntOrNull() ?: -1
                 val label = match.groupValues[2].trim().lowercase()
