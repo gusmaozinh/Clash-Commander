@@ -34,7 +34,7 @@ class ElixirOcr {
                         // The elixir numeral sits beside the purple meter at the lower-left HUD.
                         // Excluding the card row and match timer prevents unrelated digits from winning.
                         if (centerX !in 0.03f..0.28f || centerY !in 0.84f..0.99f) return@mapNotNull null
-                        val confidence = (element.confidence ?: 0f).takeIf { it > 0f } ?: 0.58f
+                        val confidence = (element.confidence ?: 0f).takeIf { it > 0f } ?: 0.76f
                         Candidate(value, confidence, bounds)
                     }
                 onResult(candidates.maxByOrNull { it.confidence })
