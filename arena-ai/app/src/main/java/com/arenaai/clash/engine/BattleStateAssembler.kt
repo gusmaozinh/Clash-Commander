@@ -23,15 +23,17 @@ object BattleStateAssembler {
             .mapNotNull { part ->
                 val match = Regex("^\\s*(.+?)\\s*\\((\\d{1,3})%\\)\\s*$").matchEntire(part)
                     ?: return@mapNotNull null
-                val label = match.groupValues[1].trim().lowercase()
-                val confidence = match.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                val slot = match.groupValues[1].toIntOrNull() ?: -1
+                val label = match.groupValues[2].trim().lowercase()
+                val confidence = match.groupValues[3].toIntOrNull() ?: return@mapNotNull null
                 if (confidence < MIN_HAND_CONFIDENCE_PERCENT) return@mapNotNull null
                 val cost = CardElixirCosts.costFor(label) ?: return@mapNotNull null
                 DeckCard(
                     id = label,
                     name = displayName(label),
                     elixirCost = cost,
-                    role = roleFor(label)
+                    role = roleFor(label),
+                    slot = slot
                 )
             }
             .distinctBy { it.id }

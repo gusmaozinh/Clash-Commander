@@ -7,7 +7,8 @@ data class DeckCard(
     val id: String,
     val name: String,
     val elixirCost: Int,
-    val role: CardRole
+    val role: CardRole,
+    val slot: Int = -1
 ) {
     init {
         require(id.isNotBlank())

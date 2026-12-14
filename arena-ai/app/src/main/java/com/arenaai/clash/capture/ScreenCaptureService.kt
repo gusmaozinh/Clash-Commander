@@ -61,6 +61,7 @@ class ScreenCaptureService : Service() {
     @Volatile private var unitDetectionRunning = false
     @Volatile private var ocrRunning = false
     @Volatile private var ownElixirOcrRunning = false
+    private var lastAutoPlayAt = 0L
     private var lastUnitDetectionAt = 0L
     private var lastHandDetectionAt = 0L
     private var captureStartedRealtimeMs = 0L
@@ -460,6 +461,31 @@ class ScreenCaptureService : Service() {
         val cardText = move.card?.let { "${it.name} (${it.elixirCost})" } ?: "aguardar"
         val message = "${move.kind.name} | $cardText | rota ${move.lane.name} | ${move.reason}"
         prefs.edit().putString(KEY_MOVE_SUGGESTION, message).putLong(KEY_MOVE_SUGGESTION_AT, nowMs).apply()
+
+        // Automatic gestures are opt-in and require fresh, high-confidence inputs.
+        val autoEnabled = prefs.getBoolean(KEY_AUTO_PLAY_ENABLED, false)
+        val freshElixir = nowMs - elixirAt in 0L..OWN_ELIXIR_MAX_AGE_MS
+        val strongInputs = elixirConfidence >= AUTO_PLAY_MIN_ELIXIR_CONFIDENCE &&
+            freshElixir && nowMs - handAt in 0L..HAND_DATA_MAX_AGE_MS
+        val validMove = move.card != null && move.card.slot in 0..3 &&
+            move.kind != com.arenaai.clash.engine.ActionKind.SAVE_ELIXIR &&
+            move.score >= AUTO_PLAY_MIN_MOVE_SCORE
+        if (autoEnabled && strongInputs && validMove && nowMs - lastAutoPlayAt >= AUTO_PLAY_COOLDOWN_MS) {
+            val defense = move.kind == com.arenaai.clash.engine.ActionKind.DEFEND
+            val sent = ArenaAccessibilityService.playCard(move.card!!.slot, move.lane.name, defense)
+            if (sent) {
+                lastAutoPlayAt = nowMs
+                prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Toque enviado: ${move.card.name}, rota ${move.lane.name}.").apply()
+            } else {
+                prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Piloto ligado, aguardando Serviço de Acessibilidade ativo dentro do Clash Royale.").apply()
+            }
+        } else if (!autoEnabled) {
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Piloto automático desligado.").apply()
+        } else if (!validMove) {
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Aguardando decisão segura e posição da carta identificada.").apply()
+        } else if (!strongInputs) {
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Aguardando leituras recentes e confiáveis para executar.").apply()
+        }
     }
 
     /** Runs the existing local card classifier off the capture thread. */
@@ -490,7 +516,7 @@ class ScreenCaptureService : Service() {
                 if (recognizer.isReady) {
                     val cards = recognizer.recognize(copy).sortedBy { it.slot }
                     val summary = cards.joinToString(" | ") {
-                        "${it.name} (${(it.confidence * 100).toInt()}%)"
+                        "slot=${it.slot}:${it.name} (${(it.confidence * 100).toInt()}%)"
                     }
                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                         .putString(KEY_HAND_CARDS, summary)
@@ -795,6 +821,11 @@ class ScreenCaptureService : Service() {
         const val KEY_OWN_ELIXIR_AT = "own_elixir_at"
         const val KEY_MOVE_SUGGESTION = "move_suggestion"
         const val KEY_MOVE_SUGGESTION_AT = "move_suggestion_at"
+        const val KEY_AUTO_PLAY_ENABLED = "auto_play_enabled"
+        const val KEY_AUTO_PLAY_STATUS = "auto_play_status"
+        private const val AUTO_PLAY_MIN_ELIXIR_CONFIDENCE = 0.75f
+        private const val AUTO_PLAY_MIN_MOVE_SCORE = 0.62
+        private const val AUTO_PLAY_COOLDOWN_MS = 1_800L
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
         const val KEY_OPPONENT_VISUAL_EVENTS = "opponent_visual_events"

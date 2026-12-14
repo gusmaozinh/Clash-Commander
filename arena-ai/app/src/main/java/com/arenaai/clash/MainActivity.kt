@@ -75,6 +75,22 @@ class MainActivity : Activity() {
             }
         })
         root.addView(Button(this).apply {
+            text = "ATIVAR / DESATIVAR PILOTO AUTOMÁTICO"
+            setOnClickListener {
+                val prefs = getSharedPreferences(ScreenCaptureService.PREFS, MODE_PRIVATE)
+                val enabled = !prefs.getBoolean(ScreenCaptureService.KEY_AUTO_PLAY_ENABLED, false)
+                prefs.edit().putBoolean(ScreenCaptureService.KEY_AUTO_PLAY_ENABLED, enabled)
+                    .putString(ScreenCaptureService.KEY_AUTO_PLAY_STATUS, if (enabled) "Ativado; autorize o serviço de acessibilidade." else "Desativado.")
+                    .apply()
+                if (enabled) {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    Toast.makeText(this@MainActivity, "Ative Arena AI na Acessibilidade. Depois volte ao jogo.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "Piloto automático desativado.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
+        root.addView(Button(this).apply {
             text = "PARAR CAPTURA"
             setOnClickListener {
                 startService(Intent(this@MainActivity, ScreenCaptureService::class.java).apply {
@@ -150,6 +166,7 @@ class MainActivity : Activity() {
         val ownElixirText = if (ownElixir in 0..10 && ownElixirAge <= 3L) "$ownElixir/10 (confiança ${(ownElixirConfidence * 100).toInt()}%, há ${ownElixirAge}s)" else "indisponível ou leitura antiga"
         val unitDetectorStatus = prefs.getString(ScreenCaptureService.KEY_UNIT_DETECTOR_STATUS, "Detector de tropas ainda não executado.").orEmpty()
         val moveSuggestion = prefs.getString(ScreenCaptureService.KEY_MOVE_SUGGESTION, "Ainda sem sugestão tática.").orEmpty()
+        val autoStatus = prefs.getString(ScreenCaptureService.KEY_AUTO_PLAY_STATUS, "Piloto automático desligado.").orEmpty()
         val opponentActivity = prefs.getString(ScreenCaptureService.KEY_OPPONENT_ACTIVITY, "Nenhuma atividade visual detectada ainda.").orEmpty()
         val matchRemaining = prefs.getInt(ScreenCaptureService.KEY_MATCH_REMAINING_SECONDS, -1)
         val matchOcrText = prefs.getString(ScreenCaptureService.KEY_MATCH_OCR_TEXT, "").orEmpty()
