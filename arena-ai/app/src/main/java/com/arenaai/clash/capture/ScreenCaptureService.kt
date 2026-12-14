@@ -62,6 +62,8 @@ class ScreenCaptureService : Service() {
     @Volatile private var ocrRunning = false
     @Volatile private var ownElixirOcrRunning = false
     private var lastAutoPlayAt = 0L
+    private var pendingOwnElixirValue = -1
+    private var pendingOwnElixirCount = 0
     private var lastUnitDetectionAt = 0L
     private var lastHandDetectionAt = 0L
     private var captureStartedRealtimeMs = 0L
@@ -161,6 +163,8 @@ class ScreenCaptureService : Service() {
         isStopping = false
         ocrRunning = false
         ownElixirOcrRunning = false
+        pendingOwnElixirValue = -1
+        pendingOwnElixirCount = 0
         lastOcrAt = 0L
         lastOpponentAnalysisAt = 0L
         lastFrameAnalysisAt = 0L
@@ -245,11 +249,24 @@ class ScreenCaptureService : Service() {
                                                 if (candidate != null &&
                                                     candidate.confidence >= MIN_OWN_ELIXIR_CONFIDENCE
                                                 ) {
-                                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                                        .putInt(KEY_OWN_ELIXIR, candidate.value)
-                                                        .putFloat(KEY_OWN_ELIXIR_CONFIDENCE, candidate.confidence)
-                                                        .putLong(KEY_OWN_ELIXIR_AT, System.currentTimeMillis())
-                                                        .apply()
+                                                    if (candidate.value == pendingOwnElixirValue) {
+                                                        pendingOwnElixirCount += 1
+                                                    } else {
+                                                        pendingOwnElixirValue = candidate.value
+                                                        pendingOwnElixirCount = 1
+                                                    }
+                                                    // Require two consecutive matching readings before trusting
+                                                    // a digit; one OCR hallucination cannot trigger a card play.
+                                                    if (pendingOwnElixirCount >= 2) {
+                                                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                                            .putInt(KEY_OWN_ELIXIR, candidate.value)
+                                                            .putFloat(KEY_OWN_ELIXIR_CONFIDENCE, candidate.confidence)
+                                                            .putLong(KEY_OWN_ELIXIR_AT, System.currentTimeMillis())
+                                                            .apply()
+                                                    }
+                                                } else {
+                                                    pendingOwnElixirValue = -1
+                                                    pendingOwnElixirCount = 0
                                                 }
                                             } finally {
                                                 try { elixirFrame.recycle() } catch (_: Exception) {}
