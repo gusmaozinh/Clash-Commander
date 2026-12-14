@@ -31,10 +31,10 @@ class EnemyUnitDeploymentTrackerTest {
             listOf(EnemyUnitDetection("hog_rider", 0.88f, 16f, 11f)), 2_000L
         )
 
-        assertTrue(first.isEmpty())
-        assertEquals(1, moved.size)
-        assertEquals("hog-rider", moved.single().cardLabel)
-        assertEquals(4, moved.single().elixirCost)
+        assertEquals(1, first.size)
+        assertTrue(moved.isEmpty())
+        assertEquals("hog-rider", first.single().cardLabel)
+        assertEquals(4, first.single().elixirCost)
     }
 
     @Test
@@ -93,9 +93,9 @@ class EnemyUnitDeploymentTrackerTest {
             EnemyUnitDetection("archer", 0.90f, 15f, 12f)
         )
         val firstFrame = tracker.process(detections, 1_000L)
-        val confirmedFrame = tracker.process(detections, 1_200L)
-        assertTrue(firstFrame.isEmpty())
-        assertEquals(1, confirmedFrame.size)
-        assertEquals(3, confirmedFrame.single().elixirCost)
+        val repeatedFrame = tracker.process(detections, 1_200L)
+        assertEquals(1, firstFrame.size)
+        assertTrue(repeatedFrame.isEmpty())
+        assertEquals(3, firstFrame.single().elixirCost)
     }
 }
