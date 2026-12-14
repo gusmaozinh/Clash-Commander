@@ -49,9 +49,15 @@ class ScreenCaptureService : Service() {
     private var onnxOpponentUnitDetector: OnnxOpponentUnitDetector? = null
     private var detectorThread: HandlerThread? = null
     private var detectorHandler: Handler? = null
+    private var handDetectorThread: HandlerThread? = null
+    private var handDetectorHandler: Handler? = null
+    private var handCardRecognizer: HandCardRecognizer? = null
+    private var handModelInitAttempted = false
+    @Volatile private var handDetectionRunning = false
     @Volatile private var unitDetectionRunning = false
     @Volatile private var ocrRunning = false
     private var lastUnitDetectionAt = 0L
+    private var lastHandDetectionAt = 0L
     private var captureStartedRealtimeMs = 0L
     private var lastOcrAt = 0L
     private var lastOpponentAnalysisAt = 0L
@@ -157,6 +163,9 @@ class ScreenCaptureService : Service() {
         hasStartedMatch = false
         enemyUnitDeploymentTracker.reset()
         lastUnitDetectionAt = 0L
+        lastHandDetectionAt = 0L
+        handDetectionRunning = false
+        handModelInitAttempted = false
         captureStartedRealtimeMs = 0L
         try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
         onnxOpponentUnitDetector = null
@@ -177,6 +186,8 @@ class ScreenCaptureService : Service() {
         val handler = Handler(workerThread!!.looper)
         detectorThread = HandlerThread("ArenaUnitDetector").also { it.start() }
         detectorHandler = Handler(detectorThread!!.looper)
+        handDetectorThread = HandlerThread("ArenaHandCards").also { it.start() }
+        handDetectorHandler = Handler(handDetectorThread!!.looper)
         unitDetectionRunning = false
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
@@ -201,6 +212,7 @@ class ScreenCaptureService : Service() {
                         if (runClockOcrNow) lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
+                            if (hasStartedMatch) scheduleHandCardRecognition(bitmap, now)
                             // Sample arena activity more often than OCR so short deployments
                             // are less likely to disappear between two clock readings.
                             if (analyzeOpponentNow && hasStartedMatch) {
@@ -370,6 +382,58 @@ class ScreenCaptureService : Service() {
             .putBoolean(KEY_CAPTURE_ACTIVE, true)
             .putLong(KEY_FRAME_COUNT, 0L)
             .apply()
+    }
+
+    /** Runs the existing local card classifier off the capture thread. */
+    private fun scheduleHandCardRecognition(frame: Bitmap, nowMs: Long) {
+        if (nowMs - lastHandDetectionAt < HAND_CARD_INTERVAL_MS || handDetectionRunning) return
+        val worker = handDetectorHandler ?: return
+        val copy = try {
+            frame.copy(Bitmap.Config.ARGB_8888, false)
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not copy frame for hand-card recognition", error)
+            null
+        } ?: return
+
+        lastHandDetectionAt = nowMs
+        handDetectionRunning = true
+        val accepted = worker.post {
+            try {
+                val recognizer = handCardRecognizer ?: HandCardRecognizer().also {
+                    handCardRecognizer = it
+                }
+                if (!handModelInitAttempted) {
+                    handModelInitAttempted = true
+                    val ready = recognizer.initialize(this)
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_HAND_MODEL_READY, ready)
+                        .apply()
+                }
+                if (recognizer.isReady) {
+                    val cards = recognizer.recognize(copy).sortedBy { it.slot }
+                    val summary = cards.joinToString(" | ") {
+                        "${it.name} (${(it.confidence * 100).toInt()}%)"
+                    }
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putString(KEY_HAND_CARDS, summary)
+                        .putLong(KEY_HAND_CARDS_AT, System.currentTimeMillis())
+                        .apply()
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Hand-card recognition failed", error)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_HAND_MODEL_READY, false)
+                    .putString(KEY_HAND_CARDS, "")
+                    .apply()
+            } finally {
+                copy.recycle()
+                handDetectionRunning = false
+            }
+        }
+        if (!accepted) {
+            copy.recycle()
+            handDetectionRunning = false
+        }
     }
 
     private fun startElixirTicker() {
@@ -542,6 +606,21 @@ class ScreenCaptureService : Service() {
         }
         detectorHandler = null
         detectorThread = null
+        val handWorker = handDetectorHandler
+        val handThread = handDetectorThread
+        if (handWorker != null && handThread != null) {
+            handWorker.post {
+                try { handCardRecognizer?.close() } catch (_: Exception) {}
+                handCardRecognizer = null
+            }
+            handThread.quitSafely()
+        } else {
+            try { handCardRecognizer?.close() } catch (_: Exception) {}
+            handCardRecognizer = null
+        }
+        handDetectorHandler = null
+        handDetectorThread = null
+        handDetectionRunning = false
         try { matchClockOcr.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
@@ -641,6 +720,7 @@ class ScreenCaptureService : Service() {
         private const val MIN_CLOCK_CONFIDENCE = 0.40f
         private const val OPPONENT_ANALYSIS_INTERVAL_MS = 160L
         private const val UNIT_DETECTION_INTERVAL_MS = 180L
+        private const val HAND_CARD_INTERVAL_MS = 900L
         private const val OCR_INTERVAL_MS = 650L
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
