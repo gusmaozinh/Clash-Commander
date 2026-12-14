@@ -285,7 +285,8 @@ class ScreenCaptureService : Service() {
                             // Sample arena activity more often than OCR so short deployments
                             // are less likely to disappear between two clock readings.
                             // If the timer OCR misses the match, fresh hand + elixir readings can still unlock analysis.
-                            if (analyzeOpponentNow && (hasStartedMatch || hasFreshBattleInputs(now))) {
+                            val freshBattleInputs = hasFreshBattleInputs(now)
+                            if (analyzeOpponentNow && (hasStartedMatch || freshBattleInputs)) {
                                 val activity = opponentActivityDetector.analyze(bitmap, now)
                                 if (activity != null) {
                                     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -357,6 +358,8 @@ class ScreenCaptureService : Service() {
                                         }
                                     }
                                 }
+                            } else if (analyzeOpponentNow) {
+                                updatePilotWaitingStatus(now)
                             }
                             if (runClockOcrNow) {
                                 ocrRunning = true
@@ -468,6 +471,27 @@ class ScreenCaptureService : Service() {
             nowMs - handAt in 0L..HAND_DATA_MAX_AGE_MS &&
             nowMs - elixirAt in 0L..OWN_ELIXIR_MAX_AGE_MS &&
             confidence >= MIN_OWN_ELIXIR_CONFIDENCE
+    }
+
+    private fun updatePilotWaitingStatus(nowMs: Long) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_AUTO_PLAY_ENABLED, false)) return
+        val handAt = prefs.getLong(KEY_HAND_CARDS_AT, 0L)
+        val hand = prefs.getString(KEY_HAND_CARDS, "").orEmpty()
+        val elixirAt = prefs.getLong(KEY_OWN_ELIXIR_AT, 0L)
+        val elixirConfidence = prefs.getFloat(KEY_OWN_ELIXIR_CONFIDENCE, 0f)
+        val status = when {
+            hand.isBlank() || nowMs - handAt !in 0L..HAND_DATA_MAX_AGE_MS ->
+                "Piloto ligado, bloqueado: aguardando reconhecer ao menos duas cartas da sua mão."
+            elixirAt <= 0L || nowMs - elixirAt !in 0L..OWN_ELIXIR_MAX_AGE_MS ||
+                elixirConfidence < MIN_OWN_ELIXIR_CONFIDENCE ->
+                "Piloto ligado, bloqueado: aguardando leitura recente e confiável do seu elixir."
+            else ->
+                "Piloto ligado: aguardando confirmação de que a partida começou."
+        }
+        if (prefs.getString(KEY_AUTO_PLAY_STATUS, "") != status) {
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, status).apply()
+        }
     }
 
     private fun updateTacticalSuggestion(detections: List<EnemyUnitDetection>, nowMs: Long) {
