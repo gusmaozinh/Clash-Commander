@@ -33,7 +33,11 @@ class ArenaAccessibilityService : AccessibilityService() {
     }
 
     private fun dragCard(slot: Int, lane: String, defense: Boolean): Boolean {
-        if (!clashIsForeground || slot !in 0..3) return false
+        if (slot !in 0..3) return false
+        // Verify the live foreground window at dispatch time. Accessibility events
+        // can be delayed or absent, so the cached event flag alone is not reliable.
+        val foregroundPackage = rootInActiveWindow?.packageName?.toString()
+        if (foregroundPackage != CLASH_PACKAGE || !clashIsForeground) return false
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels.toFloat()
         val height = metrics.heightPixels.toFloat()
