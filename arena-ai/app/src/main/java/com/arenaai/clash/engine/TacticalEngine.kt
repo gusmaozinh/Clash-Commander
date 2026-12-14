@@ -72,6 +72,20 @@ class TacticalEngine {
                 "Ciclo econômico: usar carta barata sem comprometer uma defesa cara."
             )
         }
+
+        // A deck without a recognized win condition must still be able to cycle.
+        // Only deploy a troop when at least two elixir remain in reserve.
+        val cycleCard = affordable
+            .filter { it.elixirCost <= 5 && it.elixirCost <= state.ownElixir - MINIMUM_RESERVE }
+            .filter { it.role in setOf(CardRole.SUPPORT, CardRole.DAMAGE, CardRole.SPLASH, CardRole.TANK) }
+            .minByOrNull { it.elixirCost }
+        if (cycleCard != null && state.threats.isEmpty()) {
+            val score = (0.68 - cycleCard.elixirCost * 0.02).coerceIn(0.0, 1.0)
+            return SuggestedMove(
+                cycleCard, Lane.CENTER, ActionKind.PRESSURE, score,
+                "Ciclo seguro: posicionar uma tropa na sua metade da arena e manter pelo menos dois de elixir."
+            )
+        }
         return save("Guardar elixir e aguardar uma informação melhor; não gastar carta sem vantagem clara.")
     }
 
