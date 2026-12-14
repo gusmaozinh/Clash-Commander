@@ -233,7 +233,8 @@ class ScreenCaptureService : Service() {
                         if (runClockOcrNow) lastOcrAt = now
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
-                            if (hasStartedMatch) scheduleHandCardRecognition(bitmap, now)
+                            // Recognize the hand continuously; do not make it depend on match-clock OCR.
+                            scheduleHandCardRecognition(bitmap, now)
                             if (runClockOcrNow && !ownElixirOcrRunning) {
                                 val elixirFrame = try {
                                     bitmap.copy(Bitmap.Config.ARGB_8888, false)
@@ -282,7 +283,8 @@ class ScreenCaptureService : Service() {
                             }
                             // Sample arena activity more often than OCR so short deployments
                             // are less likely to disappear between two clock readings.
-                            if (analyzeOpponentNow && hasStartedMatch) {
+                            // If the timer OCR misses the match, fresh hand + elixir readings can still unlock analysis.
+                            if (analyzeOpponentNow && (hasStartedMatch || hasFreshBattleInputs(now))) {
                                 val activity = opponentActivityDetector.analyze(bitmap, now)
                                 if (activity != null) {
                                     val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -450,6 +452,21 @@ class ScreenCaptureService : Service() {
             .putBoolean(KEY_CAPTURE_ACTIVE, true)
             .putLong(KEY_FRAME_COUNT, 0L)
             .apply()
+    }
+
+    private fun hasFreshBattleInputs(nowMs: Long): Boolean {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val hand = prefs.getString(KEY_HAND_CARDS, "").orEmpty()
+        val handAt = prefs.getLong(KEY_HAND_CARDS_AT, 0L)
+        val elixirAt = prefs.getLong(KEY_OWN_ELIXIR_AT, 0L)
+        val confidence = prefs.getFloat(KEY_OWN_ELIXIR_CONFIDENCE, 0f)
+        val recognizedSlots = hand.split('|').count { part ->
+            part.contains("slot=") && Regex("""\(\d{2,3}%\)""").containsMatchIn(part)
+        }
+        return recognizedSlots >= 2 &&
+            nowMs - handAt in 0L..HAND_DATA_MAX_AGE_MS &&
+            nowMs - elixirAt in 0L..OWN_ELIXIR_MAX_AGE_MS &&
+            confidence >= MIN_OWN_ELIXIR_CONFIDENCE
     }
 
     private fun updateTacticalSuggestion(detections: List<EnemyUnitDetection>, nowMs: Long) {
@@ -841,7 +858,7 @@ class ScreenCaptureService : Service() {
         const val KEY_AUTO_PLAY_ENABLED = "auto_play_enabled"
         const val KEY_AUTO_PLAY_STATUS = "auto_play_status"
         private const val AUTO_PLAY_MIN_ELIXIR_CONFIDENCE = 0.75f
-        private const val AUTO_PLAY_MIN_MOVE_SCORE = 0.62
+        private const val AUTO_PLAY_MIN_MOVE_SCORE = 0.30
         private const val AUTO_PLAY_COOLDOWN_MS = 1_800L
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
