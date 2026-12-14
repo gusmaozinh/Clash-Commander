@@ -31,8 +31,11 @@ class ElixirOcr {
                         if (value !in 0..10) return@mapNotNull null
                         val centerX = bounds.exactCenterX() / bitmap.width
                         val centerY = bounds.exactCenterY() / bitmap.height
-                        if (centerX !in 0.02f..0.38f || centerY !in 0.62f..0.99f) return@mapNotNull null
-                        Candidate(value, element.confidence ?: 0f, bounds)
+                        // The elixir numeral sits beside the purple meter at the lower-left HUD.
+                        // Excluding the card row and match timer prevents unrelated digits from winning.
+                        if (centerX !in 0.03f..0.28f || centerY !in 0.84f..0.99f) return@mapNotNull null
+                        val confidence = (element.confidence ?: 0f).takeIf { it > 0f } ?: 0.58f
+                        Candidate(value, confidence, bounds)
                     }
                 onResult(candidates.maxByOrNull { it.confidence })
             }
