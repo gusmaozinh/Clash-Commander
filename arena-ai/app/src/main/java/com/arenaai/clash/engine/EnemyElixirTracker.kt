@@ -1,11 +1,9 @@
 package com.arenaai.clash.engine
 
 /**
- * Estimates opponent elixir from positively identified opponent card-play events.
- * This class does not detect cards by itself; the vision layer must call
- * recordOpponentPlay only after identifying an opponent card.
- *
- * Match time is tracked in milliseconds so the overlay can update smoothly.
+ * Reconstructs opponent elixir from the match timeline and confirmed card-play events.
+ * Late vision events are inserted at their frame timestamp and the estimate is replayed,
+ * rather than incorrectly subtracting their cost from the already-regenerated current total.
  */
 class EnemyElixirTracker(
     private val singleElixirMs: Long = 2_800L,
@@ -20,22 +18,27 @@ class EnemyElixirTracker(
         val lastUpdatedAt: Long
     )
 
+    private data class PlayEvent(val atMatchMs: Long, val cost: Int, val sequence: Long)
+
     private var amount = startingElixir
-    private var lastUpdateAt = 0L
     private var lastMatchElapsedMs = 0L
     private var observedPlays = 0
     private var initialized = false
+    private var nextSequence = 0L
+    private val playEvents = mutableListOf<PlayEvent>()
 
     init {
         require(singleElixirMs > 0L && doubleElixirMs > 0L && tripleElixirMs > 0L)
+        require(startingElixir in 0.0..10.0)
     }
 
     @Synchronized
     fun startMatch(now: Long = System.currentTimeMillis()) {
         amount = startingElixir
-        lastUpdateAt = now
         lastMatchElapsedMs = 0L
         observedPlays = 0
+        nextSequence = 0L
+        playEvents.clear()
         initialized = true
     }
 
@@ -49,7 +52,6 @@ class EnemyElixirTracker(
         return recordOpponentPlay(cost, matchElapsedSeconds, now)
     }
 
-    /** Use only after vision positively identifies the opponent card and its cost. */
     @Synchronized
     fun recordOpponentPlay(
         elixirCost: Int,
@@ -66,9 +68,12 @@ class EnemyElixirTracker(
         now: Long = System.currentTimeMillis()
     ): Estimate {
         require(elixirCost in 1..10)
-        advanceMillis(matchElapsedMillis, now)
-        amount = (amount - elixirCost).coerceAtLeast(0.0)
-        observedPlays += 1
+        if (!initialized) startMatch(now)
+        val eventAt = matchElapsedMillis.coerceAtLeast(0L)
+        playEvents.add(PlayEvent(eventAt, elixirCost, nextSequence++))
+        observedPlays = playEvents.size
+        lastMatchElapsedMs = maxOf(lastMatchElapsedMs, eventAt)
+        recalculate(lastMatchElapsedMs)
         return snapshot(now)
     }
 
@@ -85,68 +90,66 @@ class EnemyElixirTracker(
         matchElapsedMillis: Long,
         now: Long = System.currentTimeMillis()
     ): Estimate {
-        advanceMillis(matchElapsedMillis, now)
+        advanceMillis(matchElapsedMillis)
         return snapshot(now)
     }
 
-    /**
-     * Re-anchor the match clock without awarding elixir for the gap between
-     * the capture-relative clock and the first trusted OCR reading.
-     *
-     * The current estimate is preserved; only the time origin is changed.
-     */
+    /** Re-anchor without granting elixir for the gap between clock origins. */
     @Synchronized
     fun rebaseMatchClock(
         matchElapsedMillis: Long,
         now: Long = System.currentTimeMillis()
     ) {
-        val safeMatchTime = matchElapsedMillis.coerceAtLeast(0L)
-        if (!initialized) {
-            startMatch(now)
-        }
-        // Never move the logical clock backwards. Most importantly, do not
-        // call advanceMillis here: a late OCR correction must not create a
-        // sudden regeneration jump (for example, 0 -> 6 elixir).
-        lastMatchElapsedMs = maxOf(lastMatchElapsedMs, safeMatchTime)
-        lastUpdateAt = now
-        initialized = true
+        if (!initialized) startMatch(now)
+        lastMatchElapsedMs = maxOf(lastMatchElapsedMs, matchElapsedMillis.coerceAtLeast(0L))
+        recalculate(lastMatchElapsedMs)
     }
 
     @Synchronized
     fun reset() {
         amount = startingElixir
-        lastUpdateAt = 0L
         lastMatchElapsedMs = 0L
         observedPlays = 0
+        nextSequence = 0L
+        playEvents.clear()
         initialized = false
     }
 
-    private fun advanceMillis(matchElapsedMillis: Long, now: Long) {
-        val safeMatchTime = matchElapsedMillis.coerceAtLeast(0L)
+    private fun advanceMillis(matchElapsedMillis: Long) {
+        val safeTime = matchElapsedMillis.coerceAtLeast(0L)
         if (!initialized) {
-            startMatch(now)
-            lastMatchElapsedMs = safeMatchTime
-            return
+            startMatch()
         }
-        // Repeated or regressing OCR readings cannot grant extra elixir.
-        if (safeMatchTime <= lastMatchElapsedMs) {
-            lastUpdateAt = now
-            return
+        if (safeTime > lastMatchElapsedMs) {
+            lastMatchElapsedMs = safeTime
+            recalculate(lastMatchElapsedMs)
+        }
+    }
+
+    private fun recalculate(targetMs: Long) {
+        var value = startingElixir
+        var cursor = 0L
+
+        fun regenerate(from: Long, to: Long): Double {
+            if (to <= from) return 0.0
+            fun overlap(start: Long, end: Long) =
+                (minOf(to, end) - maxOf(from, start)).coerceAtLeast(0L)
+            val single = overlap(0L, 120_000L).toDouble() / singleElixirMs
+            val double = overlap(120_000L, 180_000L).toDouble() / doubleElixirMs
+            val triple = if (to > 180_000L) {
+                (to - maxOf(from, 180_000L)).coerceAtLeast(0L).toDouble() / tripleElixirMs
+            } else 0.0
+            return single + double + triple
         }
 
-        fun overlap(start: Long, end: Long): Long =
-            (minOf(safeMatchTime, end) - maxOf(lastMatchElapsedMs, start)).coerceAtLeast(0L)
-
-        val singleMs = overlap(0L, 120_000L)
-        val doubleMs = overlap(120_000L, 180_000L)
-        val tripleMs = overlap(180_000L, Long.MAX_VALUE)
-        val regenerated = singleMs.toDouble() / singleElixirMs +
-            doubleMs.toDouble() / doubleElixirMs +
-            tripleMs.toDouble() / tripleElixirMs
-
-        amount = (amount + regenerated).coerceAtMost(10.0)
-        lastMatchElapsedMs = safeMatchTime
-        lastUpdateAt = now
+        for (event in playEvents.sortedWith(compareBy<PlayEvent> { it.atMatchMs }.thenBy { it.sequence })) {
+            val eventAt = event.atMatchMs.coerceAtMost(targetMs).coerceAtLeast(cursor)
+            value = (value + regenerate(cursor, eventAt)).coerceAtMost(10.0)
+            value = (value - event.cost).coerceAtLeast(0.0)
+            cursor = eventAt
+        }
+        value = (value + regenerate(cursor, targetMs)).coerceAtMost(10.0)
+        amount = value.coerceIn(0.0, 10.0)
     }
 
     private fun snapshot(now: Long) = Estimate(
