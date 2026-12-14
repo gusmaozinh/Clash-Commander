@@ -6,6 +6,22 @@ import org.junit.Test
 
 class EnemyUnitDeploymentTrackerTest {
     @Test
+    fun elixirGolemSplitFormsAreNotChargedAsNewCards() {
+        val tracker = EnemyUnitDeploymentTracker()
+        val first = tracker.process(
+            listOf(EnemyUnitDetection("elixir_golem_medium", 0.95f, 12f, 10f)),
+            1_000L
+        )
+        val second = tracker.process(
+            listOf(EnemyUnitDetection("elixir_golem_small", 0.96f, 14f, 12f)),
+            2_000L
+        )
+
+        assertTrue(first.isEmpty())
+        assertTrue(second.isEmpty())
+    }
+
+    @Test
     fun movingEnemyUnitIsChargedOnlyOnce() {
         val tracker = EnemyUnitDeploymentTracker()
         val first = tracker.process(
