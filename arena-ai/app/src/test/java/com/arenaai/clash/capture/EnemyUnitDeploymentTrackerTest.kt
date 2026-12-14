@@ -38,19 +38,13 @@ class EnemyUnitDeploymentTrackerTest {
     }
 
     @Test
-    fun mediumConfidenceKnownTroopIsConfirmedAndCharged() {
-        val tracker = EnemyUnitDeploymentTracker()
-        val first = tracker.process(
+    fun mediumConfidenceKnownTroopIsChargedImmediately() {
+        val plays = EnemyUnitDeploymentTracker().process(
             listOf(EnemyUnitDetection("hog_rider", 0.52f, 12f, 10f)), 1_000L
         )
-        val confirmed = tracker.process(
-            listOf(EnemyUnitDetection("hog_rider", 0.55f, 13f, 10f)), 2_000L
-        )
-
-        assertTrue(first.isEmpty())
-        assertEquals(1, confirmed.size)
-        assertEquals("hog-rider", confirmed.single().cardLabel)
-        assertEquals(4, confirmed.single().elixirCost)
+        assertEquals(1, plays.size)
+        assertEquals("hog-rider", plays.single().cardLabel)
+        assertEquals(4, plays.single().elixirCost)
     }
 
     @Test
