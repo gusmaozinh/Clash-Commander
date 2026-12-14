@@ -159,6 +159,7 @@ class ScreenCaptureService : Service() {
         val mediaProjection = projection ?: return
         isStopping = false
         ocrRunning = false
+        ownElixirOcrRunning = false
         lastOcrAt = 0L
         lastOpponentAnalysisAt = 0L
         lastFrameAnalysisAt = 0L
@@ -228,6 +229,39 @@ class ScreenCaptureService : Service() {
                         val bitmap = imageToBitmap(image)
                         if (bitmap != null) {
                             if (hasStartedMatch) scheduleHandCardRecognition(bitmap, now)
+                            if (runClockOcrNow && !ownElixirOcrRunning) {
+                                val elixirFrame = try {
+                                    bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                } catch (error: Exception) {
+                                    Log.w(TAG, "Could not copy frame for own elixir OCR", error)
+                                    null
+                                }
+                                if (elixirFrame != null) {
+                                    ownElixirOcrRunning = true
+                                    try {
+                                        ownElixirOcr.recognize(elixirFrame) { candidate ->
+                                            try {
+                                                if (candidate != null &&
+                                                    candidate.confidence >= MIN_OWN_ELIXIR_CONFIDENCE
+                                                ) {
+                                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                                        .putInt(KEY_OWN_ELIXIR, candidate.value)
+                                                        .putFloat(KEY_OWN_ELIXIR_CONFIDENCE, candidate.confidence)
+                                                        .putLong(KEY_OWN_ELIXIR_AT, System.currentTimeMillis())
+                                                        .apply()
+                                                }
+                                            } finally {
+                                                try { elixirFrame.recycle() } catch (_: Exception) {}
+                                                ownElixirOcrRunning = false
+                                            }
+                                        }
+                                    } catch (error: Exception) {
+                                        ownElixirOcrRunning = false
+                                        try { elixirFrame.recycle() } catch (_: Exception) {}
+                                        Log.w(TAG, "Own elixir OCR could not start", error)
+                                    }
+                                }
+                            }
                             // Sample arena activity more often than OCR so short deployments
                             // are less likely to disappear between two clock readings.
                             if (analyzeOpponentNow && hasStartedMatch) {
@@ -258,7 +292,8 @@ class ScreenCaptureService : Service() {
                                                     ?: OnnxOpponentUnitDetector(this).also { onnxOpponentUnitDetector = it }
                                                 val detections = detector.detect(detectorFrame)
                                                 val detectedAt = System.currentTimeMillis()
-                                                val deployments = enemyUnitDeploymentTracker.process(detections, detectedAt)\n                                                updateTacticalSuggestion(detections, detectedAt)
+                                                val deployments = enemyUnitDeploymentTracker.process(detections, detectedAt)
+                                                updateTacticalSuggestion(detections, detectedAt)
                                                 if (deployments.isNotEmpty()) {
                                                     val elapsedMs = (frameCapturedElapsedMs - captureStartedRealtimeMs).coerceAtLeast(0L)
                                                     var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, detectedAt)
@@ -399,7 +434,35 @@ class ScreenCaptureService : Service() {
             .apply()
     }
 
-    private fun updateTacticalSuggestion(detections: List<EnemyUnitDetection>, nowMs: Long) {\n        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)\n        val handAt = prefs.getLong(KEY_HAND_CARDS_AT, 0L)\n        val handSummary = prefs.getString(KEY_HAND_CARDS, "").orEmpty()\n        val elixirAt = prefs.getLong(KEY_OWN_ELIXIR_AT, 0L)\n        val elixirConfidence = prefs.getFloat(KEY_OWN_ELIXIR_CONFIDENCE, 0f)\n        if (handSummary.isBlank() || nowMs - handAt !in 0L..HAND_DATA_MAX_AGE_MS) {\n            prefs.edit().putString(KEY_MOVE_SUGGESTION, "Aguardando reconhecimento confiável das cartas da mão.").apply()\n            return\n        }\n        if (elixirAt <= 0L || nowMs - elixirAt !in 0L..OWN_ELIXIR_MAX_AGE_MS ||\n            elixirConfidence < MIN_OWN_ELIXIR_CONFIDENCE) {\n            prefs.edit().putString(KEY_MOVE_SUGGESTION, "Cartas reconhecidas; aguardando leitura confiável do seu elixir.").apply()\n            return\n        }\n        val ownElixir = prefs.getInt(KEY_OWN_ELIXIR, 0)\n        val remaining = prefs.getInt(KEY_MATCH_REMAINING_SECONDS, 180)\n        val state = BattleStateAssembler.assemble(ownElixir, handSummary, detections, remaining)\n        if (state.availableCards.isEmpty()) {\n            prefs.edit().putString(KEY_MOVE_SUGGESTION, "As cartas detectadas ainda não têm identificação/custo validado.").apply()\n            return\n        }\n        val move = tacticalEngine.chooseMove(state)\n        val cardText = move.card?.let { "${it.name} (${it.elixirCost})" } ?: "aguardar"\n        val message = "${move.kind.name} | $cardText | rota ${move.lane.name} | ${move.reason}"\n        prefs.edit().putString(KEY_MOVE_SUGGESTION, message).putLong(KEY_MOVE_SUGGESTION_AT, nowMs).apply()\n    }\n\n    /** Runs the existing local card classifier off the capture thread. */
+    private fun updateTacticalSuggestion(detections: List<EnemyUnitDetection>, nowMs: Long) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val handAt = prefs.getLong(KEY_HAND_CARDS_AT, 0L)
+        val handSummary = prefs.getString(KEY_HAND_CARDS, "").orEmpty()
+        val elixirAt = prefs.getLong(KEY_OWN_ELIXIR_AT, 0L)
+        val elixirConfidence = prefs.getFloat(KEY_OWN_ELIXIR_CONFIDENCE, 0f)
+        if (handSummary.isBlank() || nowMs - handAt !in 0L..HAND_DATA_MAX_AGE_MS) {
+            prefs.edit().putString(KEY_MOVE_SUGGESTION, "Aguardando reconhecimento confiável das cartas da mão.").apply()
+            return
+        }
+        if (elixirAt <= 0L || nowMs - elixirAt !in 0L..OWN_ELIXIR_MAX_AGE_MS ||
+            elixirConfidence < MIN_OWN_ELIXIR_CONFIDENCE) {
+            prefs.edit().putString(KEY_MOVE_SUGGESTION, "Cartas reconhecidas; aguardando leitura confiável do seu elixir.").apply()
+            return
+        }
+        val ownElixir = prefs.getInt(KEY_OWN_ELIXIR, 0)
+        val remaining = prefs.getInt(KEY_MATCH_REMAINING_SECONDS, 180)
+        val state = BattleStateAssembler.assemble(ownElixir, handSummary, detections, remaining)
+        if (state.availableCards.isEmpty()) {
+            prefs.edit().putString(KEY_MOVE_SUGGESTION, "As cartas detectadas ainda não têm identificação/custo validado.").apply()
+            return
+        }
+        val move = tacticalEngine.chooseMove(state)
+        val cardText = move.card?.let { "${it.name} (${it.elixirCost})" } ?: "aguardar"
+        val message = "${move.kind.name} | $cardText | rota ${move.lane.name} | ${move.reason}"
+        prefs.edit().putString(KEY_MOVE_SUGGESTION, message).putLong(KEY_MOVE_SUGGESTION_AT, nowMs).apply()
+    }
+
+    /** Runs the existing local card classifier off the capture thread. */
     private fun scheduleHandCardRecognition(frame: Bitmap, nowMs: Long) {
         if (nowMs - lastHandDetectionAt < HAND_CARD_INTERVAL_MS || handDetectionRunning) return
         val worker = handDetectorHandler ?: return
@@ -636,7 +699,8 @@ class ScreenCaptureService : Service() {
         handDetectorHandler = null
         handDetectorThread = null
         handDetectionRunning = false
-        try { matchClockOcr.close() } catch (_: Exception) {}\n        try { ownElixirOcr.close() } catch (_: Exception) {}
+        try { matchClockOcr.close() } catch (_: Exception) {}
+        try { ownElixirOcr.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.setOnImageAvailableListener(null, null) } catch (_: Exception) {}
@@ -725,14 +789,21 @@ class ScreenCaptureService : Service() {
         const val KEY_ENEMY_ELIXIR_AT = "enemy_elixir_at"
         const val KEY_HAND_CARDS = "hand_cards"
         const val KEY_HAND_CARDS_AT = "hand_cards_at"
-        const val KEY_HAND_MODEL_READY = "hand_model_ready"\n        const val KEY_OWN_ELIXIR = "own_elixir"\n        const val KEY_OWN_ELIXIR_CONFIDENCE = "own_elixir_confidence"\n        const val KEY_OWN_ELIXIR_AT = "own_elixir_at"
-        const val KEY_MOVE_SUGGESTION = "move_suggestion"\n        const val KEY_MOVE_SUGGESTION_AT = "move_suggestion_at"
+        const val KEY_HAND_MODEL_READY = "hand_model_ready"
+        const val KEY_OWN_ELIXIR = "own_elixir"
+        const val KEY_OWN_ELIXIR_CONFIDENCE = "own_elixir_confidence"
+        const val KEY_OWN_ELIXIR_AT = "own_elixir_at"
+        const val KEY_MOVE_SUGGESTION = "move_suggestion"
+        const val KEY_MOVE_SUGGESTION_AT = "move_suggestion_at"
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
         const val KEY_OPPONENT_ACTIVITY_AT = "opponent_activity_at"
         const val KEY_OPPONENT_VISUAL_EVENTS = "opponent_visual_events"
         const val KEY_UNIT_DETECTOR_STATUS = "unit_detector_status"
         const val KEY_UNIT_DETECTOR_AT = "unit_detector_at"
-        private const val MIN_CLOCK_CONFIDENCE = 0.40f\n        private const val MIN_OWN_ELIXIR_CONFIDENCE = 0.55f\n        private const val OWN_ELIXIR_MAX_AGE_MS = 2_500L\n        private const val HAND_DATA_MAX_AGE_MS = 3_000L
+        private const val MIN_CLOCK_CONFIDENCE = 0.40f
+        private const val MIN_OWN_ELIXIR_CONFIDENCE = 0.55f
+        private const val OWN_ELIXIR_MAX_AGE_MS = 2_500L
+        private const val HAND_DATA_MAX_AGE_MS = 3_000L
         private const val OPPONENT_ANALYSIS_INTERVAL_MS = 160L
         private const val UNIT_DETECTION_INTERVAL_MS = 180L
         private const val HAND_CARD_INTERVAL_MS = 900L
