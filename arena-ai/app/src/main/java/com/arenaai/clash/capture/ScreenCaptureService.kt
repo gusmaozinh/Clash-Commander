@@ -47,6 +47,9 @@ class ScreenCaptureService : Service() {
     private val enemyUnitDeploymentTracker = EnemyUnitDeploymentTracker()
     private val matchClockSynchronizer = MatchClockSynchronizer()
     private var onnxOpponentUnitDetector: OnnxOpponentUnitDetector? = null
+    private var detectorThread: HandlerThread? = null
+    private var detectorHandler: Handler? = null
+    @Volatile private var unitDetectionRunning = false
     private var lastUnitDetectionAt = 0L
     private var captureStartedRealtimeMs = 0L
     private var lastOcrAt = 0L
@@ -166,6 +169,9 @@ class ScreenCaptureService : Service() {
 
         workerThread = HandlerThread("ArenaScreenFrames").also { it.start() }
         val handler = Handler(workerThread!!.looper)
+        detectorThread = HandlerThread("ArenaUnitDetector").also { it.start() }
+        detectorHandler = Handler(detectorThread!!.looper)
+        unitDetectionRunning = false
         imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         imageReader?.setOnImageAvailableListener({ reader ->
             var image: android.media.Image? = null
@@ -201,45 +207,60 @@ class ScreenCaptureService : Service() {
                                 // Run the battlefield model on-device; it reports enemy units,
                                 // not merely pixel changes. A deployment tracker prevents the
                                 // same moving troop from being charged again in later frames.
-                                if (now - lastUnitDetectionAt >= UNIT_DETECTION_INTERVAL_MS) {
-                                    lastUnitDetectionAt = now
-                                    try {
-                                        val detector = onnxOpponentUnitDetector
-                                            ?: OnnxOpponentUnitDetector(this).also { onnxOpponentUnitDetector = it }
-                                        val detections = detector.detect(bitmap)
-                                        val deployments = enemyUnitDeploymentTracker.process(detections, now)
-                                        if (deployments.isNotEmpty()) {
-                                            val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
-                                            var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, now)
-                                            deployments.forEach { play ->
-                                                estimate = enemyElixirTracker.recordOpponentPlayAtElapsedMillis(
-                                                    play.elixirCost, elapsedMs, now
-                                                )
-                                                Log.i(TAG, "Opponent unit deployment: ${play.cardLabel} (-${play.elixirCost})")
+                                if (now - lastUnitDetectionAt >= UNIT_DETECTION_INTERVAL_MS &&
+                                    !unitDetectionRunning
+                                ) {
+                                    val detectorFrame = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                    if (detectorFrame != null) {
+                                        lastUnitDetectionAt = now
+                                        unitDetectionRunning = true
+                                        val accepted = detectorHandler?.post {
+                                            try {
+                                                val detector = onnxOpponentUnitDetector
+                                                    ?: OnnxOpponentUnitDetector(this).also { onnxOpponentUnitDetector = it }
+                                                val detections = detector.detect(detectorFrame)
+                                                val detectedAt = System.currentTimeMillis()
+                                                val deployments = enemyUnitDeploymentTracker.process(detections, detectedAt)
+                                                if (deployments.isNotEmpty()) {
+                                                    val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
+                                                    var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, detectedAt)
+                                                    deployments.forEach { play ->
+                                                        estimate = enemyElixirTracker.recordOpponentPlayAtElapsedMillis(
+                                                            play.elixirCost, elapsedMs, detectedAt
+                                                        )
+                                                        Log.i(TAG, "Opponent unit deployment: ${play.cardLabel} (-${play.elixirCost})")
+                                                    }
+                                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                                        .putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
+                                                        .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
+                                                        .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
+                                                        .putLong(KEY_ENEMY_ELIXIR_AT, detectedAt)
+                                                        .putString(KEY_OPPONENT_ACTIVITY, "Tropas rivais reconhecidas: " +
+                                                            deployments.joinToString { "${it.cardLabel} (-${it.elixirCost})" })
+                                                        .apply()
+                                                }
+                                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                                    .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: " + detections.size + " unidades; pico bruto=" +
+                                                        String.format(java.util.Locale.US, "%.2f", detector.lastMaxEnemyConfidence) +
+                                                        "; candidatas=" + detections.filter { it.confidence >= 0.48f }.take(4)
+                                                            .joinToString { it.unit + "(" + String.format(java.util.Locale.US, "%.2f", it.confidence) + ")" }
+                                                            .ifBlank { "nenhuma" })
+                                                    .putLong(KEY_UNIT_DETECTOR_AT, detectedAt)
+                                                    .apply()
+                                            } catch (error: Exception) {
+                                                Log.e(TAG, "Opponent ONNX detection failed", error)
+                                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                                    .putString(KEY_UNIT_DETECTOR_STATUS, "Falha no detector: ${error.javaClass.simpleName}: ${error.message ?: "sem detalhes"}".take(180))
+                                                    .apply()
+                                            } finally {
+                                                detectorFrame.recycle()
+                                                unitDetectionRunning = false
                                             }
-                                            updateElixirOverlay(estimate.amount.toFloat(), estimate.observedPlays)
-                                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                                .putFloat(KEY_ENEMY_ELIXIR_ESTIMATE, estimate.amount.toFloat())
-                                                .putFloat(KEY_ENEMY_ELIXIR_CONFIDENCE, estimate.confidence)
-                                                .putInt(KEY_ENEMY_PLAYS_OBSERVED, estimate.observedPlays)
-                                                .putLong(KEY_ENEMY_ELIXIR_AT, now)
-                                                .putString(KEY_OPPONENT_ACTIVITY, "Tropas rivais reconhecidas: " +
-                                                    deployments.joinToString { "${it.cardLabel} (-${it.elixirCost})" })
-                                                .apply()
+                                        } ?: false
+                                        if (!accepted) {
+                                            detectorFrame.recycle()
+                                            unitDetectionRunning = false
                                         }
-                                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Detector: " + detections.size + " unidades; pico bruto=" +
-                                                String.format(java.util.Locale.US, "%.2f", detector.lastMaxEnemyConfidence) +
-                                                "; candidatas=" + detections.filter { it.confidence >= 0.48f }.take(4)
-                                                    .joinToString { it.unit + "(" + String.format(java.util.Locale.US, "%.2f", it.confidence) + ")" }
-                                                    .ifBlank { "nenhuma" })
-                                            .putLong(KEY_UNIT_DETECTOR_AT, now)
-                                            .apply()
-                                    } catch (error: Exception) {
-                                        Log.e(TAG, "Opponent ONNX detection failed", error)
-                                        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                            .putString(KEY_UNIT_DETECTOR_STATUS, "Falha no detector: ${error.javaClass.simpleName}: ${error.message ?: "sem detalhes"}".take(180))
-                                            .apply()
                                     }
                                 }
                             }
@@ -485,8 +506,20 @@ class ScreenCaptureService : Service() {
         removeElixirOverlay()
         opponentActivityDetector.reset()
         enemyUnitDeploymentTracker.reset()
-        try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
-        onnxOpponentUnitDetector = null
+        val detectorWorker = detectorHandler
+        val detectorLooperThread = detectorThread
+        if (detectorWorker != null && detectorLooperThread != null) {
+            detectorWorker.post {
+                try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
+                onnxOpponentUnitDetector = null
+            }
+            detectorLooperThread.quitSafely()
+        } else {
+            try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
+            onnxOpponentUnitDetector = null
+        }
+        detectorHandler = null
+        detectorThread = null
         try { matchClockOcr.close() } catch (_: Exception) {}
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
