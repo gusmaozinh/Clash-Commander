@@ -17,7 +17,8 @@ class EnemyUnitDeploymentTracker(
         var x: Float,
         var y: Float,
         var lastSeenMs: Long,
-        var consecutiveHits: Int
+        var consecutiveHits: Int,
+        var eventEmitted: Boolean = false
     )
 
     private val tracks = mutableListOf<Track>()
@@ -141,21 +142,32 @@ class EnemyUnitDeploymentTracker(
                 existing.y = detection.gridY
                 existing.lastSeenMs = nowMs
                 existing.consecutiveHits += 1
-                if (existing.consecutiveHits == REQUIRED_CONFIRMATION_FRAMES) {
+                if (!existing.eventEmitted && existing.consecutiveHits >= REQUIRED_CONFIRMATION_FRAMES) {
                     val (cardLabel, cost) = card
                     val last = lastCardEvent[cardLabel]
                     if (last == null || (nowMs >= last && nowMs - last >= sameCardBurstMs)) {
                         plays.add(Play(cardLabel, cost, nowMs))
                         lastCardEvent[cardLabel] = nowMs
+                        existing.eventEmitted = true
                     }
                 }
                 seenThisFrame.add(existing)
                 continue
             }
 
-            // First sighting is only a candidate. Confirm it in a later frame
-            // before subtracting elixir, reducing one-frame vision false positives.
+            // High-confidence first sightings are charged immediately to avoid
+            // adding a full detector interval of latency. Medium-confidence
+            // sightings still require a second frame to reduce false positives.
             val newTrack = Track(detection.unit, detection.gridX, detection.gridY, nowMs, 1)
+            if (detection.confidence >= IMMEDIATE_DEPLOYMENT_CONFIDENCE) {
+                val (cardLabel, cost) = card
+                val last = lastCardEvent[cardLabel]
+                if (last == null || (nowMs >= last && nowMs - last >= sameCardBurstMs)) {
+                    plays.add(Play(cardLabel, cost, nowMs))
+                    lastCardEvent[cardLabel] = nowMs
+                    newTrack.eventEmitted = true
+                }
+            }
             tracks.add(newTrack)
             seenThisFrame.add(newTrack)
         }
@@ -165,6 +177,7 @@ class EnemyUnitDeploymentTracker(
 
     companion object {
         private const val MIN_DEPLOYMENT_CONFIDENCE = 0.48f
+        private const val IMMEDIATE_DEPLOYMENT_CONFIDENCE = 0.68f
         private const val REQUIRED_CONFIRMATION_FRAMES = 2
     }
 
