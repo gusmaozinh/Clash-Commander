@@ -117,8 +117,8 @@ class MainActivity : Activity() {
         root.addView(label("PRÓXIMAS ETAPAS", 17f, Color.WHITE, true))
         root.addView(label("1. Validar captura e leitura dos quadros", 14f, Color.rgb(95, 220, 160)))
         root.addView(label("2. Testar reconhecimento automático das quatro cartas", 14f, Color.rgb(95, 220, 160)))
-        root.addView(label("3. Reconhecer tropas e estado da arena: pendente", 14f, Color.LTGRAY))
-        root.addView(label("4. Decidir e controlar jogadas: pendente", 14f, Color.LTGRAY))
+        root.addView(label("3. Reconhecer tropas e estado da arena", 14f, Color.LTGRAY))
+        root.addView(label("4. Execução automática por acessibilidade (ativação opcional)", 14f, Color.LTGRAY))
 
         setContentView(ScrollView(this).apply { addView(root) })
         refreshDiagnostics()
@@ -167,6 +167,7 @@ class MainActivity : Activity() {
         val unitDetectorStatus = prefs.getString(ScreenCaptureService.KEY_UNIT_DETECTOR_STATUS, "Detector de tropas ainda não executado.").orEmpty()
         val moveSuggestion = prefs.getString(ScreenCaptureService.KEY_MOVE_SUGGESTION, "Ainda sem sugestão tática.").orEmpty()
         val autoStatus = prefs.getString(ScreenCaptureService.KEY_AUTO_PLAY_STATUS, "Piloto automático desligado.").orEmpty()
+        val autoStatus = prefs.getString(ScreenCaptureService.KEY_AUTO_PLAY_STATUS, "Piloto automático desligado.").orEmpty()
         val opponentActivity = prefs.getString(ScreenCaptureService.KEY_OPPONENT_ACTIVITY, "Nenhuma atividade visual detectada ainda.").orEmpty()
         val matchRemaining = prefs.getInt(ScreenCaptureService.KEY_MATCH_REMAINING_SECONDS, -1)
         val matchOcrText = prefs.getString(ScreenCaptureService.KEY_MATCH_OCR_TEXT, "").orEmpty()
@@ -204,6 +205,7 @@ class MainActivity : Activity() {
             "Seu elixir (OCR): $ownElixirText\n" +
             "Detector de tropas do adversário: $unitDetectorStatus\n" +
             "Análise tática: $moveSuggestion\n" +
+            "Piloto automático: $autoStatus\\n" +
             "Relógio da partida: $matchClockText\n" +
             "Texto lido pelo OCR: ${if (matchOcrText.isBlank()) "nenhum texto" else matchOcrText}\n" +
             "Elixir estimado do adversário: $enemyElixirText\n" +
