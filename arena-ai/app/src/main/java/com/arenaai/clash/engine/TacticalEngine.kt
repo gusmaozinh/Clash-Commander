@@ -1,5 +1,7 @@
 package com.arenaai.clash.engine
 
+import kotlin.math.max
+
 enum class ActionKind { DEFEND, COUNTERPUSH, PRESSURE, SAVE_ELIXIR }
 
 data class SuggestedMove(
@@ -11,90 +13,98 @@ data class SuggestedMove(
 )
 
 /**
- * First deterministic tactical layer.
- * It only reasons over a supplied, already-recognized battle state.
- * It does not read the screen or tap the game.
+ * Conservative deterministic tactical layer. It never assumes tower HP or
+ * troop survival that the screen pipeline has not actually recognized.
  */
 class TacticalEngine {
     fun chooseMove(state: BattleState): SuggestedMove {
         val affordable = state.availableCards.filter { it.elixirCost <= state.ownElixir }
-        val strongestThreat = state.threats.maxByOrNull { it.pressure }
+        if (affordable.isEmpty()) return save("Nenhuma carta reconhecida e acessível no elixir atual.")
 
-        if (strongestThreat != null && strongestThreat.pressure >= 0.55) {
+        val strongestThreat = state.threats.maxByOrNull { it.pressure }
+        if (strongestThreat != null && strongestThreat.pressure >= DEFENSE_THRESHOLD) {
             val defender = affordable
                 .map { card -> card to defenseFit(card, strongestThreat) }
-                .filter { it.second > 0.0 }
-                .maxByOrNull { it.second }
-
+                .filter { it.second >= MIN_DEFENSE_SCORE }
+                // Prefer the lowest-cost card that can answer the threat; keep
+                // elixir available instead of spending the most expensive card.
+                .maxWithOrNull(
+                    compareBy<Pair<DeckCard, Double>> { it.second }
+                        .thenByDescending { -it.first.elixirCost }
+                )
             if (defender != null) {
                 return SuggestedMove(
-                    card = defender.first,
-                    lane = strongestThreat.lane,
-                    kind = ActionKind.DEFEND,
-                    score = defender.second,
-                    reason = "Ameaça detectada nessa rota; priorizar uma defesa compatível."
+                    defender.first, strongestThreat.lane, ActionKind.DEFEND,
+                    defender.second,
+                    "Defender a ameaça detectada nessa rota usando uma resposta compatível."
                 )
             }
-        }
-
-        val counterThreat = state.threats.maxByOrNull { it.pressure }
-        if (counterThreat != null && counterThreat.pressure >= 0.30) {
-            val support = affordable
-                .filter { it.role == CardRole.SUPPORT || it.role == CardRole.TANK || it.role == CardRole.DAMAGE }
-                .maxByOrNull { valueForElixir(it) }
-            if (support != null) {
-                return SuggestedMove(
-                    support, counterThreat.lane, ActionKind.COUNTERPUSH,
-                    valueForElixir(support),
-                    "Aproveitar a sobrevivência da defesa para formar um contra-ataque."
-                )
-            }
+            return save("Há ameaça na arena, mas nenhuma resposta reconhecida é segura com o elixir atual.")
         }
 
         val pressureCard = affordable
-            .filter { it.role == CardRole.WIN_CONDITION || it.role == CardRole.SUPPORT }
-            .maxByOrNull { valueForElixir(it) }
+            .filter { it.role == CardRole.WIN_CONDITION }
+            .filter { it.elixirCost <= state.ownElixir - MINIMUM_RESERVE || state.ownElixir >= 8 }
+            .maxWithOrNull(
+                compareBy<DeckCard> { pressureValue(it) }
+                    .thenByDescending { -it.elixirCost }
+            )
 
-        if (pressureCard != null && state.ownElixir >= 6) {
-            val lane = if (state.enemyTowerHealthLeft <= state.enemyTowerHealthRight) Lane.LEFT else Lane.RIGHT
+        if (pressureCard != null && state.ownElixir >= PRESSURE_MIN_ELIXIR) {
+            val leftPressure = state.threats.filter { it.lane == Lane.LEFT }.sumOf { it.pressure }
+            val rightPressure = state.threats.filter { it.lane == Lane.RIGHT }.sumOf { it.pressure }
+            val lane = if (leftPressure <= rightPressure) Lane.LEFT else Lane.RIGHT
             return SuggestedMove(
                 pressureCard, lane, ActionKind.PRESSURE,
-                valueForElixir(pressureCard),
-                "Sem ameaça urgente; pressionar a torre adversária mais danificada."
+                pressureValue(pressureCard),
+                "Sem ameaça urgente; criar pressão pela rota com menor presença rival detectada."
             )
         }
 
-        return SuggestedMove(
-            null, Lane.CENTER, ActionKind.SAVE_ELIXIR, 0.0,
-            "Nenhuma jogada segura identificada; aguardar mais elixir e informação."
-        )
+        val support = affordable
+            .filter { it.role == CardRole.SUPPORT || it.role == CardRole.DAMAGE || it.role == CardRole.SPLASH }
+            .filter { it.elixirCost <= 3 && state.ownElixir >= 6 }
+            .maxByOrNull { supportValue(it) }
+        if (support != null && state.threats.isEmpty()) {
+            return SuggestedMove(
+                support, Lane.CENTER, ActionKind.PRESSURE,
+                supportValue(support),
+                "Ciclo econômico: usar carta barata sem comprometer uma defesa cara."
+            )
+        }
+        return save("Guardar elixir e aguardar uma informação melhor; não gastar carta sem vantagem clara.")
     }
 
     private fun defenseFit(card: DeckCard, threat: EnemyThreat): Double {
         val roleBonus = when {
             threat.isSwarm && card.role == CardRole.SPLASH -> 0.55
-            threat.isAir && card.role == CardRole.DAMAGE -> 0.35
-            card.role == CardRole.BUILDING -> 0.30
+            threat.isAir && card.role == CardRole.DAMAGE -> 0.38
+            threat.isAir && card.role == CardRole.SPLASH -> 0.22
+            card.role == CardRole.BUILDING && !threat.isAir -> 0.30
             card.role == CardRole.SPLASH -> 0.25
-            card.role == CardRole.DAMAGE -> 0.20
-            card.role == CardRole.TANK -> 0.10
+            card.role == CardRole.DAMAGE -> 0.22
+            card.role == CardRole.TANK -> 0.08
+            card.role == CardRole.SPELL -> 0.05
             else -> 0.0
         }
-        val costPenalty = card.elixirCost * 0.035
+        val costPenalty = card.elixirCost * 0.045
         return (threat.pressure + roleBonus - costPenalty).coerceIn(0.0, 1.0)
     }
 
-    private fun valueForElixir(card: DeckCard): Double {
-        val roleValue = when (card.role) {
-            CardRole.WIN_CONDITION -> 0.85
-            CardRole.SUPPORT -> 0.70
-            CardRole.DAMAGE -> 0.65
-            CardRole.TANK -> 0.60
-            CardRole.SPLASH -> 0.55
-            CardRole.BUILDING -> 0.40
-            CardRole.SPELL -> 0.45
-            CardRole.UNKNOWN -> 0.20
-        }
-        return roleValue - card.elixirCost * 0.025
+    private fun pressureValue(card: DeckCard): Double =
+        (0.9 - card.elixirCost * 0.035).coerceIn(0.0, 1.0)
+
+    private fun supportValue(card: DeckCard): Double =
+        (0.55 - card.elixirCost * 0.04).coerceIn(0.0, 1.0)
+
+    private fun save(reason: String) = SuggestedMove(
+        null, Lane.CENTER, ActionKind.SAVE_ELIXIR, 0.0, reason
+    )
+
+    companion object {
+        private const val DEFENSE_THRESHOLD = 0.48
+        private const val MIN_DEFENSE_SCORE = 0.18
+        private const val MINIMUM_RESERVE = 2
+        private const val PRESSURE_MIN_ELIXIR = 6
     }
 }
