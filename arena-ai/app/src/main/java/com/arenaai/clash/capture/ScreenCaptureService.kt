@@ -45,6 +45,7 @@ class ScreenCaptureService : Service() {
     private val matchClockOcr = MatchClockOcr()
     private val enemyElixirTracker = EnemyElixirTracker()
     private val enemyUnitDeploymentTracker = EnemyUnitDeploymentTracker()
+    private val matchClockSynchronizer = MatchClockSynchronizer()
     private var onnxOpponentUnitDetector: OnnxOpponentUnitDetector? = null
     private var lastUnitDetectionAt = 0L
     private var captureStartedRealtimeMs = 0L
@@ -141,8 +142,7 @@ class ScreenCaptureService : Service() {
 
     private fun startCapture() {
         val mediaProjection = projection ?: return
-        // Stability stage 2: sparse frame sampling and match-clock OCR only.
-        // Card models and tactical processing remain disabled.
+        // Capture stays lightweight; match time is anchored only after two consistent OCR readings.
         showElixirOverlay()
         enemyElixirTracker.reset()
         hasStartedMatch = false
@@ -151,6 +151,7 @@ class ScreenCaptureService : Service() {
         captureStartedRealtimeMs = 0L
         try { onnxOpponentUnitDetector?.close() } catch (_: Exception) {}
         onnxOpponentUnitDetector = null
+        matchClockSynchronizer.reset()
         hasTrustedMatchClock = false
         lastTrustedMatchElapsedSeconds = 0
         lastTrustedClockRealtimeMs = 0L
@@ -255,15 +256,20 @@ class ScreenCaptureService : Service() {
                                                 .putLong(KEY_MATCH_CLOCK_AT, at)
                                             // Keep OCR readings for diagnostics only. OCR can briefly
                                             // misread the match clock; it must not drive elixir math.
-                                            if (clock.confidence >= MIN_CLOCK_CONFIDENCE) {
-                                                // Start elixir tracking only after the actual battle timer is visible.
-                                                // Screen-capture permission alone must not start regeneration in the lobby.
-                                                if (!hasStartedMatch) {
-                                                    val elapsedMs = clock.elapsedSeconds.coerceIn(0, 180) * 1_000L
-                                                    captureStartedRealtimeMs = SystemClock.elapsedRealtime() - elapsedMs
+                                            if (!hasStartedMatch && clock.confidence >= MIN_CLOCK_CONFIDENCE) {
+                                                // Require two consecutive OCR readings that advance consistently
+                                                // with real elapsed time. A wrong first OCR value previously
+                                                // anchored the estimate several seconds behind the real match.
+                                                val realtimeNow = SystemClock.elapsedRealtime()
+                                                val confirmedElapsed = matchClockSynchronizer.observe(
+                                                    clock.elapsedSeconds, clock.confidence, realtimeNow
+                                                )
+                                                if (confirmedElapsed != null) {
+                                                    val elapsedMs = confirmedElapsed.coerceIn(0, 180) * 1_000L
+                                                    captureStartedRealtimeMs = realtimeNow - elapsedMs
                                                     enemyElixirTracker.startMatch(at)
                                                     hasStartedMatch = true
-                                                    Log.i(TAG, "Match detected from battle clock at " + clock.elapsedSeconds + "s")
+                                                    Log.i(TAG, "Match clock synchronized at " + confirmedElapsed + "s after two consistent OCR readings")
                                                 }
                                             }
                                         }
@@ -317,8 +323,7 @@ class ScreenCaptureService : Service() {
             null,
             handler
         )
-        // Restore only the lightweight floating window first. Keep OCR, ML and
-        // tactical processing disabled until this overlay is confirmed stable.
+        // OCR and the opponent unit detector are active; tactical card selection remains separate.
         showElixirOverlay()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_CAPTURE_ACTIVE, true)
@@ -582,7 +587,7 @@ class ScreenCaptureService : Service() {
         const val KEY_UNIT_DETECTOR_AT = "unit_detector_at"
         private const val MIN_CLOCK_CONFIDENCE = 0.40f
         private const val OPPONENT_ANALYSIS_INTERVAL_MS = 350L
-        private const val UNIT_DETECTION_INTERVAL_MS = 1_000L
+        private const val UNIT_DETECTION_INTERVAL_MS = 500L
         private const val OCR_INTERVAL_MS = 1800L
         private const val CHANNEL_ID = "arena_capture"
         private const val NOTIFICATION_ID = 7401
