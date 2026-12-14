@@ -110,8 +110,6 @@ class EnemyUnitDeploymentTracker(
         "witch" to ("witch" to 5),
         "wizard" to ("wizard" to 5),
         "x_bow" to ("x-bow" to 6),
-        "elixir_golem_small" to ("elixir-golem" to 3),
-        "elixir_golem_medium" to ("elixir-golem" to 3),
         "elixir_golem_large" to ("elixir-golem" to 3),
         "phoenix_large" to ("phoenix" to 4),
         "skeleton_barrel" to ("skeleton-barrel" to 3)
