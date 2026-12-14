@@ -182,7 +182,7 @@ class EnemyUnitDeploymentTracker(
 
     companion object {
         private const val MIN_DEPLOYMENT_CONFIDENCE = 0.48f
-        private const val IMMEDIATE_DEPLOYMENT_CONFIDENCE = 0.58f
+        private const val IMMEDIATE_DEPLOYMENT_CONFIDENCE = 0.52f
         private const val REQUIRED_CONFIRMATION_FRAMES = 2
     }
 
