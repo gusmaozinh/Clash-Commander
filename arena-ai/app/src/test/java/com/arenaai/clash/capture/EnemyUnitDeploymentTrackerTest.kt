@@ -109,4 +109,24 @@ class EnemyUnitDeploymentTrackerTest {
         assertTrue(repeatedFrame.isEmpty())
         assertEquals(3, firstFrame.single().elixirCost)
     }
+
+    @Test
+    fun goblinHutBuildingIsMappedToItsCardCost() {
+        val plays = EnemyUnitDeploymentTracker().process(
+            listOf(EnemyUnitDetection("goblin_hut", 0.90f, 12f, 10f)), 1_000L
+        )
+        assertEquals(1, plays.size)
+        assertEquals("goblin-hut", plays.single().cardLabel)
+        assertEquals(4, plays.single().elixirCost)
+    }
+
+    @Test
+    fun zappiesDetectionIsMappedToItsCardCost() {
+        val plays = EnemyUnitDeploymentTracker().process(
+            listOf(EnemyUnitDetection("zappy", 0.90f, 12f, 10f)), 1_000L
+        )
+        assertEquals(1, plays.size)
+        assertEquals("zappies", plays.single().cardLabel)
+        assertEquals(4, plays.single().elixirCost)
+    }
 }
