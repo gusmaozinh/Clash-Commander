@@ -19,6 +19,17 @@ class EnemyElixirTrackerTest {
 
 
     @Test
+    fun reachesTenElixirAfterFourteenSecondsWithoutOpponentPlays() {
+        val tracker = EnemyElixirTracker()
+        tracker.startMatch(now = 0L)
+
+        val estimate = tracker.currentAtElapsedMillis(14_000L, now = 14_000L)
+
+        assertEquals(10.0, estimate.amount, 0.001)
+        assertEquals(0, estimate.observedPlays)
+    }
+
+    @Test
     fun regeneratesWithSubSecondPrecisionForOverlay() {
         val tracker = EnemyElixirTracker()
         tracker.startMatch(now = 0L)
