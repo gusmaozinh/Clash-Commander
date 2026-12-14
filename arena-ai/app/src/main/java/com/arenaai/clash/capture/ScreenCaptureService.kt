@@ -86,7 +86,7 @@ class ScreenCaptureService : Service() {
     private val elixirTicker = object : Runnable {
         override fun run() {
             if (!elixirTickerRunning || isStopping) return
-            if (captureStartedRealtimeMs > 0L && hasStartedMatch) {
+            if (captureStartedRealtimeMs > 0L && (hasStartedMatch || hasFreshBattleInputs(System.currentTimeMillis()))) {
                 // Use one monotonic clock for both regeneration and card events.
                 // OCR is diagnostic only: a misread must never jump the elixir total.
                 val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
@@ -177,7 +177,8 @@ class ScreenCaptureService : Service() {
         lastHandDetectionAt = 0L
         handDetectionRunning = false
         handModelInitAttempted = false
-        captureStartedRealtimeMs = 0L
+        captureStartedRealtimeMs = SystemClock.elapsedRealtime()
+        enemyElixirTracker.startMatch()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .remove(KEY_HAND_CARDS)
             .remove(KEY_HAND_CARDS_AT)
@@ -379,7 +380,7 @@ class ScreenCaptureService : Service() {
                                                 val realtimeNow = SystemClock.elapsedRealtime()
                                                 val elapsedMs = clock.elapsedSeconds.coerceIn(0, 180) * 1_000L
                                                 captureStartedRealtimeMs = realtimeNow - elapsedMs
-                                                enemyElixirTracker.startMatch(at)
+                                                enemyElixirTracker.rebaseMatchClock(elapsedMs, at)
                                                 hasStartedMatch = true
                                                 matchClockSynchronizer.observe(
                                                     clock.elapsedSeconds, clock.confidence, realtimeNow
@@ -471,24 +472,34 @@ class ScreenCaptureService : Service() {
 
     private fun updateTacticalSuggestion(detections: List<EnemyUnitDetection>, nowMs: Long) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val autoEnabled = prefs.getBoolean(KEY_AUTO_PLAY_ENABLED, false)
         val handAt = prefs.getLong(KEY_HAND_CARDS_AT, 0L)
         val handSummary = prefs.getString(KEY_HAND_CARDS, "").orEmpty()
         val elixirAt = prefs.getLong(KEY_OWN_ELIXIR_AT, 0L)
         val elixirConfidence = prefs.getFloat(KEY_OWN_ELIXIR_CONFIDENCE, 0f)
         if (handSummary.isBlank() || nowMs - handAt !in 0L..HAND_DATA_MAX_AGE_MS) {
-            prefs.edit().putString(KEY_MOVE_SUGGESTION, "Aguardando reconhecimento confiável das cartas da mão.").apply()
+            prefs.edit()
+                .putString(KEY_MOVE_SUGGESTION, "Aguardando reconhecimento confiável das cartas da mão.")
+                .putString(KEY_AUTO_PLAY_STATUS, if (autoEnabled) "Piloto ligado, bloqueado: cartas da mão não reconhecidas ou leitura antiga." else "Piloto automático desligado.")
+                .apply()
             return
         }
         if (elixirAt <= 0L || nowMs - elixirAt !in 0L..OWN_ELIXIR_MAX_AGE_MS ||
             elixirConfidence < MIN_OWN_ELIXIR_CONFIDENCE) {
-            prefs.edit().putString(KEY_MOVE_SUGGESTION, "Cartas reconhecidas; aguardando leitura confiável do seu elixir.").apply()
+            prefs.edit()
+                .putString(KEY_MOVE_SUGGESTION, "Cartas reconhecidas; aguardando leitura confiável do seu elixir.")
+                .putString(KEY_AUTO_PLAY_STATUS, if (autoEnabled) "Piloto ligado, bloqueado: leitura do seu elixir ausente, antiga ou com baixa confiança." else "Piloto automático desligado.")
+                .apply()
             return
         }
         val ownElixir = prefs.getInt(KEY_OWN_ELIXIR, 0)
         val remaining = prefs.getInt(KEY_MATCH_REMAINING_SECONDS, 180)
         val state = BattleStateAssembler.assemble(ownElixir, handSummary, detections, remaining)
         if (state.availableCards.isEmpty()) {
-            prefs.edit().putString(KEY_MOVE_SUGGESTION, "As cartas detectadas ainda não têm identificação/custo validado.").apply()
+            prefs.edit()
+                .putString(KEY_MOVE_SUGGESTION, "As cartas detectadas ainda não têm identificação/custo validado.")
+                .putString(KEY_AUTO_PLAY_STATUS, if (autoEnabled) "Piloto ligado, bloqueado: nenhuma carta da mão tem identificação e custo válidos." else "Piloto automático desligado.")
+                .apply()
             return
         }
         val move = tacticalEngine.chooseMove(state)
@@ -497,7 +508,6 @@ class ScreenCaptureService : Service() {
         prefs.edit().putString(KEY_MOVE_SUGGESTION, message).putLong(KEY_MOVE_SUGGESTION_AT, nowMs).apply()
 
         // Automatic gestures are opt-in and require fresh, high-confidence inputs.
-        val autoEnabled = prefs.getBoolean(KEY_AUTO_PLAY_ENABLED, false)
         val freshElixir = nowMs - elixirAt in 0L..OWN_ELIXIR_MAX_AGE_MS
         val strongInputs = elixirConfidence >= AUTO_PLAY_MIN_ELIXIR_CONFIDENCE &&
             freshElixir && nowMs - handAt in 0L..HAND_DATA_MAX_AGE_MS
@@ -515,10 +525,10 @@ class ScreenCaptureService : Service() {
             }
         } else if (!autoEnabled) {
             prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Piloto automático desligado.").apply()
-        } else if (!validMove) {
-            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Aguardando decisão segura e posição da carta identificada.").apply()
         } else if (!strongInputs) {
-            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Aguardando leituras recentes e confiáveis para executar.").apply()
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Piloto ligado, bloqueado: dados de elixir/cartas não passaram na validação de confiança.").apply()
+        } else if (!validMove) {
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Piloto ligado: sem jogada válida agora (carta, custo, reserva ou pontuação).").apply()
         }
     }
 
@@ -857,7 +867,7 @@ class ScreenCaptureService : Service() {
         const val KEY_MOVE_SUGGESTION_AT = "move_suggestion_at"
         const val KEY_AUTO_PLAY_ENABLED = "auto_play_enabled"
         const val KEY_AUTO_PLAY_STATUS = "auto_play_status"
-        private const val AUTO_PLAY_MIN_ELIXIR_CONFIDENCE = 0.75f
+        private const val AUTO_PLAY_MIN_ELIXIR_CONFIDENCE = 0.55f
         private const val AUTO_PLAY_MIN_MOVE_SCORE = 0.30
         private const val AUTO_PLAY_COOLDOWN_MS = 1_800L
         const val KEY_OPPONENT_ACTIVITY = "opponent_activity"
