@@ -22,6 +22,7 @@ class EnemyElixirTracker(
 
     private var amount = startingElixir
     private var lastMatchElapsedMs = 0L
+    private var timelineOffsetMs = 0L
     private var observedPlays = 0
     private var initialized = false
     private var nextSequence = 0L
@@ -36,6 +37,7 @@ class EnemyElixirTracker(
     fun startMatch(now: Long = System.currentTimeMillis()) {
         amount = startingElixir
         lastMatchElapsedMs = 0L
+        timelineOffsetMs = 0L
         observedPlays = 0
         nextSequence = 0L
         playEvents.clear()
@@ -69,7 +71,7 @@ class EnemyElixirTracker(
     ): Estimate {
         require(elixirCost in 1..10)
         if (!initialized) startMatch(now)
-        val eventAt = matchElapsedMillis.coerceAtLeast(0L)
+        val eventAt = (matchElapsedMillis - timelineOffsetMs).coerceAtLeast(0L)
         playEvents.add(PlayEvent(eventAt, elixirCost, nextSequence++))
         observedPlays = playEvents.size
         lastMatchElapsedMs = maxOf(lastMatchElapsedMs, eventAt)
@@ -101,14 +103,16 @@ class EnemyElixirTracker(
         now: Long = System.currentTimeMillis()
     ) {
         if (!initialized) startMatch(now)
-        lastMatchElapsedMs = maxOf(lastMatchElapsedMs, matchElapsedMillis.coerceAtLeast(0L))
-        recalculate(lastMatchElapsedMs)
+        val safeTime = matchElapsedMillis.coerceAtLeast(0L)
+        // Keep the current estimate while changing the clock origin.
+        timelineOffsetMs = safeTime - lastMatchElapsedMs
     }
 
     @Synchronized
     fun reset() {
         amount = startingElixir
         lastMatchElapsedMs = 0L
+        timelineOffsetMs = 0L
         observedPlays = 0
         nextSequence = 0L
         playEvents.clear()
@@ -116,7 +120,7 @@ class EnemyElixirTracker(
     }
 
     private fun advanceMillis(matchElapsedMillis: Long) {
-        val safeTime = matchElapsedMillis.coerceAtLeast(0L)
+        val safeTime = (matchElapsedMillis - timelineOffsetMs).coerceAtLeast(0L)
         if (!initialized) {
             startMatch()
         }
