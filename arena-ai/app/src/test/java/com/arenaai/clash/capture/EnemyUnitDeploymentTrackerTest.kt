@@ -73,12 +73,14 @@ class EnemyUnitDeploymentTrackerTest {
     }
 
     @Test
-    fun enemyTroopOnOwnHalfIsIgnored() {
+    fun enemyTroopFirstSeenOnOwnHalfIsStillChargedOnce() {
         val tracker = EnemyUnitDeploymentTracker()
         val plays = tracker.process(
             listOf(EnemyUnitDetection("hog_rider", 0.95f, 12f, 45f)), 1_000L
         )
-        assertTrue(plays.isEmpty())
+        assertEquals(1, plays.size)
+        assertEquals("hog-rider", plays.single().cardLabel)
+        assertEquals(4, plays.single().elixirCost)
     }
 
     @Test
