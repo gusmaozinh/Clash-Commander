@@ -185,6 +185,8 @@ class ScreenCaptureService : Service() {
                 image = reader.acquireLatestImage()
                 if (image != null) {
                     val now = System.currentTimeMillis()
+                    // Timestamp the source frame before asynchronous ONNX inference.
+                    val frameCapturedElapsedMs = SystemClock.elapsedRealtime()
                     val diagnostics = if (now - lastFrameAnalysisAt >= 1000L) {
                         lastFrameAnalysisAt = now
                         frameAnalyzer.analyze(image)
@@ -231,7 +233,7 @@ class ScreenCaptureService : Service() {
                                                 val detectedAt = System.currentTimeMillis()
                                                 val deployments = enemyUnitDeploymentTracker.process(detections, detectedAt)
                                                 if (deployments.isNotEmpty()) {
-                                                    val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
+                                                    val elapsedMs = (frameCapturedElapsedMs - captureStartedRealtimeMs).coerceAtLeast(0L)
                                                     var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, detectedAt)
                                                     deployments.forEach { play ->
                                                         estimate = enemyElixirTracker.recordOpponentPlayAtElapsedMillis(
