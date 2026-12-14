@@ -54,6 +54,17 @@ class EnemyUnitDeploymentTrackerTest {
     }
 
     @Test
+    fun knownTroopAtMediumHighConfidenceIsChargedImmediately() {
+        val tracker = EnemyUnitDeploymentTracker()
+        val plays = tracker.process(
+            listOf(EnemyUnitDetection("hog_rider", 0.60f, 12f, 10f)), 1_000L
+        )
+        assertEquals(1, plays.size)
+        assertEquals("hog-rider", plays.single().cardLabel)
+        assertEquals(4, plays.single().elixirCost)
+    }
+
+    @Test
     fun lowConfidenceDetectionIsNotCharged() {
         val tracker = EnemyUnitDeploymentTracker()
         val first = tracker.process(
