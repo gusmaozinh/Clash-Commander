@@ -86,7 +86,7 @@ class ScreenCaptureService : Service() {
     private val elixirTicker = object : Runnable {
         override fun run() {
             if (!elixirTickerRunning || isStopping) return
-            if (captureStartedRealtimeMs > 0L && (hasStartedMatch || hasFreshBattleInputs(System.currentTimeMillis()))) {
+            if (captureStartedRealtimeMs > 0L && hasStartedMatch) {
                 // Use one monotonic clock for both regeneration and card events.
                 // OCR is diagnostic only: a misread must never jump the elixir total.
                 val elapsedMs = (SystemClock.elapsedRealtime() - captureStartedRealtimeMs).coerceAtLeast(0L)
@@ -178,7 +178,7 @@ class ScreenCaptureService : Service() {
         handDetectionRunning = false
         handModelInitAttempted = false
         captureStartedRealtimeMs = SystemClock.elapsedRealtime()
-        enemyElixirTracker.startMatch()
+        enemyElixirTracker.reset()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .remove(KEY_HAND_CARDS)
             .remove(KEY_HAND_CARDS_AT)
@@ -316,7 +316,7 @@ class ScreenCaptureService : Service() {
                                                 val detectedAt = System.currentTimeMillis()
                                                 val deployments = enemyUnitDeploymentTracker.process(detections, detectedAt)
                                                 updateTacticalSuggestion(detections, detectedAt)
-                                                if (deployments.isNotEmpty()) {
+                                                if (deployments.isNotEmpty() && hasStartedMatch) {
                                                     val elapsedMs = (frameCapturedElapsedMs - captureStartedRealtimeMs).coerceAtLeast(0L)
                                                     var estimate = enemyElixirTracker.currentAtElapsedMillis(elapsedMs, detectedAt)
                                                     deployments.forEach { play ->
@@ -383,7 +383,11 @@ class ScreenCaptureService : Service() {
                                                 val realtimeNow = SystemClock.elapsedRealtime()
                                                 val elapsedMs = clock.elapsedSeconds.coerceIn(0, 180) * 1_000L
                                                 captureStartedRealtimeMs = realtimeNow - elapsedMs
-                                                enemyElixirTracker.rebaseMatchClock(elapsedMs, at)
+                                                // Start the opponent-elixir timeline at the actual match clock,
+                                                // not when screen capture was enabled in a menu or lobby.
+                                                enemyElixirTracker.reset()
+                                                enemyElixirTracker.startMatch(at)
+                                                enemyElixirTracker.currentAtElapsedMillis(elapsedMs, at)
                                                 hasStartedMatch = true
                                                 matchClockSynchronizer.observe(
                                                     clock.elapsedSeconds, clock.confidence, realtimeNow
