@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.os.Looper
@@ -73,6 +74,7 @@ class ScreenCaptureService : Service() {
     private var overlayView: LinearLayout? = null
     private var overlayProgress: ProgressBar? = null
     private var overlayAmount: TextView? = null
+    private var overlayAutoButton: Button? = null
     private var windowManager: WindowManager? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastTrustedMatchElapsedSeconds = 0
@@ -314,7 +316,12 @@ class ScreenCaptureService : Service() {
                                                     ?: OnnxOpponentUnitDetector(this).also { onnxOpponentUnitDetector = it }
                                                 val detections = detector.detect(detectorFrame)
                                                 val detectedAt = System.currentTimeMillis()
-                                                val deployments = enemyUnitDeploymentTracker.process(detections, detectedAt)
+                                                // Do not let menu/lobby detections consume the deployment tracker.
+                                                // Otherwise a troop seen before the clock is anchored is marked as
+                                                // already charged and its real match elixir cost is lost.
+                                                val deployments = if (hasStartedMatch) {
+                                                    enemyUnitDeploymentTracker.process(detections, detectedAt)
+                                                } else emptyList()
                                                 updateTacticalSuggestion(detections, detectedAt)
                                                 if (deployments.isNotEmpty() && hasStartedMatch) {
                                                     val elapsedMs = (frameCapturedElapsedMs - captureStartedRealtimeMs).coerceAtLeast(0L)
@@ -535,7 +542,12 @@ class ScreenCaptureService : Service() {
         val message = "${move.kind.name} | $cardText | rota ${move.lane.name} | ${move.reason}"
         prefs.edit().putString(KEY_MOVE_SUGGESTION, message).putLong(KEY_MOVE_SUGGESTION_AT, nowMs).apply()
 
-        // Automatic gestures are opt-in and require fresh, high-confidence inputs.
+        // Automatic gestures are opt-in and require a confirmed live match as well
+        // as fresh, high-confidence inputs. Never play from a lobby/menu screen.
+        if (autoEnabled && !hasStartedMatch) {
+            prefs.edit().putString(KEY_AUTO_PLAY_STATUS, "Piloto ligado: aguardando confirmação do início da partida.").apply()
+            return
+        }
         val freshElixir = nowMs - elixirAt in 0L..OWN_ELIXIR_MAX_AGE_MS
         val strongInputs = elixirConfidence >= AUTO_PLAY_MIN_ELIXIR_CONFIDENCE &&
             freshElixir && nowMs - handAt in 0L..HAND_DATA_MAX_AGE_MS
@@ -678,6 +690,26 @@ class ScreenCaptureService : Service() {
                     addView(barRow, LinearLayout.LayoutParams(
                         dp(205), dp(32)
                     ))
+                    val autoButton = Button(this@ScreenCaptureService).apply {
+                        textSize = 12f
+                        isAllCaps = true
+                        setPadding(dp(8), 0, dp(8), 0)
+                        setOnClickListener {
+                            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                            val enabled = !prefs.getBoolean(KEY_AUTO_PLAY_ENABLED, false)
+                            prefs.edit()
+                                .putBoolean(KEY_AUTO_PLAY_ENABLED, enabled)
+                                .putString(KEY_AUTO_PLAY_STATUS, if (enabled) "Piloto ligado; aguardando dados confiáveis da partida." else "Piloto automático desligado.")
+                                .apply()
+                            updateAutoPlayButton(enabled)
+                        }
+                    }
+                    overlayAutoButton = autoButton
+                    addView(autoButton, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dp(42)
+                    ))
+                    updateAutoPlayButton(getSharedPreferences(PREFS, MODE_PRIVATE)
+                        .getBoolean(KEY_AUTO_PLAY_ENABLED, false))
                 }
                 val params = WindowManager.LayoutParams(
                     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -714,6 +746,22 @@ class ScreenCaptureService : Service() {
             overlayAmount?.text = String.format(
                 java.util.Locale.US, "%.1f / 10", safeAmount
             )
+            updateAutoPlayButton(getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_PLAY_ENABLED, false))
+        }
+    }
+
+    private fun updateAutoPlayButton(enabled: Boolean) {
+        mainHandler.post {
+            overlayAutoButton?.apply {
+                text = if (enabled) "PARAR PILOTO AUTOMÁTICO" else "INICIAR PILOTO AUTOMÁTICO"
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(if (enabled) Color.rgb(190, 55, 65) else Color.rgb(35, 145, 100))
+                    cornerRadius = 10f * resources.displayMetrics.density
+                }
+                isEnabled = true
+            }
         }
     }
 
@@ -723,6 +771,7 @@ class ScreenCaptureService : Service() {
             overlayView = null
             overlayProgress = null
             overlayAmount = null
+            overlayAutoButton = null
             windowManager = null
         }
     }
@@ -812,7 +861,10 @@ class ScreenCaptureService : Service() {
         workerThread = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_CAPTURE_ACTIVE, false)
+            .putBoolean(KEY_AUTO_PLAY_ENABLED, false)
+            .putString(KEY_AUTO_PLAY_STATUS, "Captura parada; piloto automático desligado.")
             .apply()
+        updateAutoPlayButton(false)
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
