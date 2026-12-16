@@ -303,7 +303,7 @@ class OverlayManager(private val context: Context) {
 
         minimizedView = miniRow
         minimizedParams = miniParams
-        windowManager.addView(restoreBtn, miniParams)
+        windowManager.addView(miniRow, miniParams)
         isMinimized = true
         Log.i(TAG, "Overlay minimized")
     }
