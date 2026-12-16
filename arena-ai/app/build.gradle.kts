@@ -11,6 +11,11 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        // The target Xiaomi/modern Android phones use 64-bit ARM. Excluding
+        // desktop x86 and legacy 32-bit native runtimes keeps the APK smaller.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
     // Reuse the existing offline card classifier and its labels from the repository app.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("../app/src/main/assets"))
