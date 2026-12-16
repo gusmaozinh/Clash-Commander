@@ -41,10 +41,13 @@ object BattleStateAssembler {
 
     fun threatsFrom(detections: List<EnemyUnitDetection>): List<EnemyThreat> =
         detections.asSequence()
-            .filter { it.gridY in 0f..32f && it.confidence >= MIN_THREAT_CONFIDENCE }
+            // The battlefield detector uses a 64-row grid. Enemy troops become
+            // more urgent as they cross the river and approach our towers; do not
+            // discard detections from rows 33-63 (our half of the arena).
+            .filter { it.gridY in 0f..64f && it.confidence >= MIN_THREAT_CONFIDENCE }
             .map { detection ->
-                val progress = (detection.gridY / 32f).coerceIn(0f, 1f)
-                val pressure = (detection.confidence * (0.35f + progress * 0.65f))
+                val progress = (detection.gridY / 64f).coerceIn(0f, 1f)
+                val pressure = (detection.confidence * (0.25f + progress * 0.75f))
                     .coerceIn(0f, 1f).toDouble()
                 EnemyThreat(
                     id = "${detection.unit}:${detection.gridX.toInt()}:${detection.gridY.toInt()}",
