@@ -46,6 +46,8 @@ class OverlayManager(private val context: Context) {
     private var statusText: TextView? = null
     private var handText: TextView? = null
     private var autopilotText: TextView? = null
+    private var autopilotButton: Button? = null
+    private var minimizedAutopilotButton: Button? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -161,6 +163,22 @@ class OverlayManager(private val context: Context) {
         }
         buttonRow.addView(btnListen)
 
+        // Dedicated manual control for automatic play.
+        val btnAutopilot = Button(context).apply {
+            text = if (CommandRouter.isAutopilot) "Parar piloto" else "Iniciar piloto"
+            textSize = 11f
+            minWidth = 0; minimumWidth = 0
+            minHeight = 0; minimumHeight = 0
+            setPadding(12, 6, 12, 6)
+            setOnClickListener {
+                if (CommandRouter.isAutopilot) CommandRouter.stopAutopilot()
+                else CommandRouter.startAutopilot()
+                setAutopilotActive(CommandRouter.isAutopilot)
+            }
+        }
+        autopilotButton = btnAutopilot
+        buttonRow.addView(btnAutopilot)
+
         // Minimize button
         val btnMinimize = Button(context).apply {
             text = "Minimizar"
@@ -237,16 +255,38 @@ class OverlayManager(private val context: Context) {
 
         overlayView?.visibility = View.GONE
 
+        val miniRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.argb(210, 20, 20, 20))
+            setPadding(4, 4, 4, 4)
+        }
+        val miniAuto = Button(context).apply {
+            text = if (CommandRouter.isAutopilot) "PARAR" else "INICIAR"
+            textSize = 10f
+            setTextColor(if (CommandRouter.isAutopilot) Color.WHITE else COLOR_AUTOPILOT)
+            setBackgroundColor(if (CommandRouter.isAutopilot) COLOR_ERROR else Color.DKGRAY)
+            minWidth = 0; minimumWidth = 0
+            minHeight = 0; minimumHeight = 0
+            setPadding(10, 6, 10, 6)
+            setOnClickListener {
+                if (CommandRouter.isAutopilot) CommandRouter.stopAutopilot()
+                else CommandRouter.startAutopilot()
+                setAutopilotActive(CommandRouter.isAutopilot)
+            }
+        }
+        minimizedAutopilotButton = miniAuto
+        miniRow.addView(miniAuto)
         val restoreBtn = Button(context).apply {
             text = "CC"
             textSize = 11f
             setBackgroundColor(Color.argb(180, 30, 30, 30))
-            setTextColor(COLOR_AUTOPILOT)
-            setPadding(16, 8, 16, 8)
+            setTextColor(Color.WHITE)
+            setPadding(12, 6, 12, 6)
             minWidth = 0; minimumWidth = 0
             minHeight = 0; minimumHeight = 0
             setOnClickListener { maximize() }
         }
+        miniRow.addView(restoreBtn)
 
         val miniParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -261,7 +301,7 @@ class OverlayManager(private val context: Context) {
             y = 100
         }
 
-        minimizedView = restoreBtn
+        minimizedView = miniRow
         minimizedParams = miniParams
         windowManager.addView(restoreBtn, miniParams)
         isMinimized = true
@@ -302,6 +342,8 @@ class OverlayManager(private val context: Context) {
             statusText = null
             handText = null
             autopilotText = null
+            autopilotButton = null
+            minimizedAutopilotButton = null
             layoutParams = null
             Log.i(TAG, "Overlay hidden")
         }
@@ -329,6 +371,12 @@ class OverlayManager(private val context: Context) {
      */
     fun setAutopilotActive(active: Boolean) {
         autopilotText?.visibility = if (active) View.VISIBLE else View.GONE
+        autopilotButton?.text = if (active) "Parar piloto" else "Iniciar piloto"
+        minimizedAutopilotButton?.apply {
+            text = if (active) "PARAR" else "INICIAR"
+            setTextColor(if (active) Color.WHITE else COLOR_AUTOPILOT)
+            setBackgroundColor(if (active) COLOR_ERROR else Color.DKGRAY)
+        }
     }
 
     fun updateHandDisplay(hand: Map<Int, String>) {
