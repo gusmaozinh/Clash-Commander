@@ -117,6 +117,26 @@ class EnemyUnitDeploymentTrackerTest {
     }
 
     @Test
+    fun barbarianDeploymentIsMappedToBarbariansCost() {
+        val plays = EnemyUnitDeploymentTracker().process(
+            listOf(EnemyUnitDetection("barbarian", 0.90f, 12f, 10f)), 1_000L
+        )
+        assertEquals(1, plays.size)
+        assertEquals("barbarians", plays.single().cardLabel)
+        assertEquals(5, plays.single().elixirCost)
+    }
+
+    @Test
+    fun skeletonDragonDeploymentIsMappedToItsCardCost() {
+        val plays = EnemyUnitDeploymentTracker().process(
+            listOf(EnemyUnitDetection("skeleton_dragon", 0.90f, 12f, 10f)), 1_000L
+        )
+        assertEquals(1, plays.size)
+        assertEquals("skeleton-dragons", plays.single().cardLabel)
+        assertEquals(4, plays.single().elixirCost)
+    }
+
+    @Test
     fun zappiesDetectionIsMappedToItsCardCost() {
         val plays = EnemyUnitDeploymentTracker().process(
             listOf(EnemyUnitDetection("zappy", 0.90f, 12f, 10f)), 1_000L
