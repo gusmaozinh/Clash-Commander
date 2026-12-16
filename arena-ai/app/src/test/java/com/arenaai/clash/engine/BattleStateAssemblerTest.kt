@@ -31,6 +31,15 @@ class BattleStateAssemblerTest {
     }
 
     @Test
+    fun enemyTroopCrossingIntoOurHalfRemainsAnUrgentThreat() {
+        val threats = BattleStateAssembler.threatsFrom(
+            listOf(EnemyUnitDetection("hog_rider", 0.80f, 12f, 50f))
+        )
+        assertEquals(1, threats.size)
+        assertTrue(threats.single().pressure >= 0.48)
+    }
+
+    @Test
     fun tacticalEngineDefendsUrgentThreatBeforePressuring() {
         val state = BattleStateAssembler.assemble(
             ownElixir = 7,
