@@ -28,6 +28,7 @@ class EnemyUnitDeploymentTracker(
     // Ambiguous units (goblins, skeletons, minions, bats, etc.) are ignored.
     private val cardByUnit = mapOf(
         "archer" to ("archers" to 3),
+        "barbarian" to ("barbarians" to 5),
         "baby_dragon" to ("baby-dragon" to 4),
         "barbarian_hut" to ("barbarian-hut" to 6),
         "berserker" to ("berserker" to 2),
@@ -104,6 +105,7 @@ class EnemyUnitDeploymentTracker(
         "royal_ghost" to ("royal-ghost" to 3),
         "royal_giant" to ("royal-giant" to 6),
         "royal_hog" to ("royal-hogs" to 5),
+        "skeleton_dragon" to ("skeleton-dragons" to 4),
         "zappy" to ("zappies" to 4),
         "suspicious_bush" to ("suspicious-bush" to 2),
         "spirit_empress" to ("spirit-empress" to 6),
