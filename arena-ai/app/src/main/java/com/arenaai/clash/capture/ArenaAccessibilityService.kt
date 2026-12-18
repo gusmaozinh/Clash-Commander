@@ -37,7 +37,10 @@ class ArenaAccessibilityService : AccessibilityService() {
         // Verify the live foreground window at dispatch time. Accessibility events
         // can be delayed or absent, so the cached event flag alone is not reliable.
         val foregroundPackage = rootInActiveWindow?.packageName?.toString()
-        if (foregroundPackage != CLASH_PACKAGE || !clashIsForeground) return false
+        // rootInActiveWindow is the live foreground-window check. Requiring a
+        // previously cached accessibility event as well caused false negatives
+        // on devices that omit/delay window-content events during gameplay.
+        if (foregroundPackage != CLASH_PACKAGE) return false
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels.toFloat()
         val height = metrics.heightPixels.toFloat()
