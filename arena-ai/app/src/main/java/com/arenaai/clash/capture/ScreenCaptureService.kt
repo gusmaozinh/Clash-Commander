@@ -316,9 +316,21 @@ class ScreenCaptureService : Service() {
                                                     ?: OnnxOpponentUnitDetector(this).also { onnxOpponentUnitDetector = it }
                                                 val detections = detector.detect(detectorFrame)
                                                 val detectedAt = System.currentTimeMillis()
-                                                // Do not let menu/lobby detections consume the deployment tracker.
-                                                // Otherwise a troop seen before the clock is anchored is marked as
-                                                // already charged and its real match elixir cost is lost.
+                                                // Fallback match anchor: when the timer OCR misses the HUD, a
+                                                // fresh hand + own-elixir reading together with a confident
+                                                // enemy-unit detection is strong evidence that the live arena
+                                                // has started. Anchor at this frame so the first detected play
+                                                // is charged instead of silently discarded forever.
+                                                if (!hasStartedMatch &&
+                                                    hasFreshBattleInputs(detectedAt) &&
+                                                    detections.any { it.confidence >= 0.52f }
+                                                ) {
+                                                    captureStartedRealtimeMs = frameCapturedElapsedMs
+                                                    enemyElixirTracker.reset()
+                                                    enemyElixirTracker.startMatch(detectedAt)
+                                                    hasStartedMatch = true
+                                                    Log.i(TAG, "Match clock fallback anchored from fresh battle inputs and enemy troop detection")
+                                                }
                                                 val deployments = if (hasStartedMatch) {
                                                     enemyUnitDeploymentTracker.process(detections, detectedAt)
                                                 } else emptyList()
